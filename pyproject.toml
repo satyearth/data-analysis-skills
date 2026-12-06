@@ -1,0 +1,22 @@
+# Project metadata and tool configuration.
+# Note: Open-source license is intentionally not finalized here pending maintainer approval
+# (recommended: MIT License; see README.md).
+
+[project]
+name = "data-analysis-agent-skills"
+version = "0.1.0"
+description = "Portable, local-first Agent Skills suite for Excel, Power BI, Python, SQL, and cross-tool data analysis."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+excel = ["XlsxWriter>=3.2,<4", "openpyxl>=3.1,<4"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "TRY", "FURB"]
+ignore = ["E501", "TRY003", "SIM105"]
