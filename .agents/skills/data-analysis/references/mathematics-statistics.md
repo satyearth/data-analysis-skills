@@ -1,5 +1,23 @@
-# Mathematics and statistics
-- Percent change = (new − old)/old; undefined at zero baseline. Percentage-point change = new rate − old rate. Weighted mean = sum(w*x)/sum(w); state weights. CAGR = (end/start)^(1/years) − 1 for positive values and valid duration. Avoid averages of ratios without correct denominators. Use logarithms only on valid domains. Vectors/matrices represent observations and features; check units and shapes.
-- Describe data levels, population/sample, sampling frame, selection and nonresponse bias. Mean is sensitive to extremes; median and IQR are robust. Sample variance uses n−1; population variance n. Quantile definitions differ across engines. Tukey flags are not automatic deletion rules. Correlation is not causation; Pearson linear, Spearman monotonic; check outliers and sample size.
-- Probability: conditional P(A|B)=P(A∩B)/P(B); Bayes reverses condition with base rates. Binomial assumes fixed independent trials with constant p; Poisson assumes appropriate event-rate structure; normal is continuous and symmetric. CLT concerns sampling distributions under conditions, not raw data normality. Standard error estimates sampling variability; confidence intervals require a specified method and assumptions.
-- Select paired or independent tests based on design; Welch t for independent means when appropriate; proportion tests with adequate counts; chi-square for categorical counts with sufficient expected frequencies; ANOVA for multiple means with assumptions; nonparametric alternatives when justified. Check independence, variance, distribution and sampling. Report effect sizes, uncertainty, p-values, multiple comparisons and practical importance. A p-value is not the probability the null is true. Predefine alpha and power; avoid optional stopping. Regression: inspect residuals, confounding, multicollinearity and leakage; separate predictive and causal claims.
+# Mathematics & Statistics
+
+## Beginner — Core Formulas & Descriptive Summaries
+- **Percent change**: `(new - old) / old`; undefined when `old = 0` (return `NULL`/`NA()`/`None`, never `0%`). **Percentage-point change**: `new_rate - old_rate`.
+- **Weighted mean**: `sum(w * x) / sum(w)`; always compute ratios from aggregated numerator / aggregated denominator, never by averaging pre-computed group rates.
+- **CAGR**: `(end / start) ^ (1 / years) - 1` (valid only when `start > 0`, `end >= 0`, `years > 0`).
+- **Location & spread**: Mean/SD are sensitive to skew and extremes (sample variance uses `n - 1`, population `n`); use median + IQR (`Q3 - Q1`) for skewed distributions. Note quantile algorithms vary across Excel/SQL/pandas.
+
+## Intermediate — Probability & Hypothesis Test Selection
+- **Probability**: Conditional `P(A|B) = P(A ∩ B) / P(B)`; use Bayes' theorem with explicit base rates before interpreting precision/false-positive rates.
+- **Distributions**: Binomial (fixed `n` independent trials, constant `p`), Poisson (rare event counts/rate), Normal (continuous symmetric). CLT governs sampling means for adequate `n`, not raw data normality.
+- **Test selector**:
+  - *2 independent groups, metric*: Welch's t-test (default; no equal-variance assumption) or Mann-Whitney U (skewed/ordinal).
+  - *Paired/before-after*: Paired t-test or Wilcoxon signed-rank.
+  - *3+ groups*: One-way ANOVA / Welch ANOVA, or Kruskal-Wallis.
+  - *Proportions / contingency counts*: Two-proportion z-test (`n*p >= 5`), Chi-square (`expected >= 5`), or Fisher's exact (small counts).
+  - *Association*: Pearson `r` (linear), Spearman `rho` (monotonic); correlation does not prove causation.
+- **Reporting standard**: Always pair `p`-value with effect size (Cohen's `d`, Cramér's `V`, absolute/relative lift) and confidence interval. A `p`-value is **not** the probability `H0` is true.
+
+## Advanced — Multiple Testing, Regression & Resampling
+- **Multiple comparisons**: Predefine primary outcome, `alpha`, and power (`1 - beta`); avoid optional stopping. Control family-wise error (Bonferroni: `alpha / m`) for strict confirmatory gates or FDR (Benjamini-Hochberg) for multi-segment screening.
+- **Regression diagnostics**: Check linearity, residual homoskedasticity, influential leverage points (Cook's distance), multicollinearity (VIF > 5–10), and omitted confounders; separate predictive accuracy from causal claims.
+- **Nonparametric intervals**: Use bootstrap resampling (respecting cluster/time blocks when dependent) or permutation tests when parametric assumptions fail.
