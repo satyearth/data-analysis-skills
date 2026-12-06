@@ -84,7 +84,7 @@ This roadmap governs all post-audit phases. **Phase 0 is complete** with the cre
 
 ---
 
-## Phase 5 — Comprehensive Testing, Security Hardening & CI
+## Phase 5 — Comprehensive Testing, Security Hardening & CI *(Complete)*
 - **Scope**: Consolidate adversarial security testing, token-budget enforcement, cross-OS CI, and formal validation records.
 - **Deliverables**:
   - `.github/workflows/ci.yml` running on `windows-latest` and `ubuntu-latest` across Python `3.10` and `3.13` (both stdlib-only and with `requirements-optional.txt`).
