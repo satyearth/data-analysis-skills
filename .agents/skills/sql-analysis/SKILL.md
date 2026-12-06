@@ -4,7 +4,7 @@ description: Write, review, optimize and validate SQL analytics queries, joins, 
 license: MIT
 compatibility: Dialect-agnostic SQL guidance; Python 3.10+ stdlib for static SQL linting and local read-only SQLite execution only.
 metadata:
-  version: "0.2.0"
+  version: "1.0.0"
 ---
 
 # SQL Analysis

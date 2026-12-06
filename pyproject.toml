@@ -2,7 +2,7 @@
 
 [project]
 name = "data-analysis-agent-skills"
-version = "0.1.0"
+version = "1.0.0"
 description = "Portable, local-first Agent Skills suite for Excel, Power BI, Python, SQL, and cross-tool data analysis."
 readme = "README.md"
 license = "MIT"
