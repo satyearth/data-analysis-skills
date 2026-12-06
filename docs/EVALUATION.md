@@ -2,6 +2,8 @@
 
 Run each prompt in a **fresh conversation** on both **Codex** and **Antigravity**. Capture activated skills, outputs, tool actions, elapsed time, and tokens. Mark `Pass` / `Fail` / `Not Run` — never infer live pass status from unit tests.
 
+*Environment Note (2026-12-07):* Antigravity workspace discovery (`AGENTS.md` and all 5 `.agents/skills/*/SKILL.md` manifests) was directly observed in the active IDE session; standalone `codex` CLI is not installed locally, and fresh-session multi-turn prompt evaluations (`E01`–`E11`) remain `Not Run`.
+
 ## Evaluation Cases
 
 | ID | Level | Prompt Summary | Expected Routing & Acceptance Criteria | Codex | Antigravity |

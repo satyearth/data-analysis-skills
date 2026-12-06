@@ -5,6 +5,8 @@ All notable changes to **Data Analysis Agent Skills** are documented in this fil
 ## [1.0.0-rc.1] — 2026-12-07 (Release Candidate)
 
 ### Added
+- **Sample PBIP Project (`examples/pbip_sales/`)**: Representative `Sales.pbip`, `definition.pbir`, `AnalystSlate.json`, `model.tmdl`, `relationships.tmdl`, `FactSales.tmdl`, `Date.tmdl`, `DimRegion.tmdl`, and `NorthOnly.tmdl` role validated strictly by `validate_pbip.py`.
+- **Excel Chart Generation**: Optional `--chart` column chart support in `csv_to_workbook.py`, verified natively via Excel Desktop COM alongside structured column escaping and `QA!B5` `=ROWS(Table[col])` reconciliation.
 - **Core & Cross-Tool (`data-analysis`)**:
   - `scripts/reconcile.py` for local cross-tool reconciliation across CSV, JSON, read-only SQLite, and optional XLSX (`Decimal` sums, string-preserved hashed key overlap, nulls, grouped totals).
   - Expanded `profile_csv.py --deep` mode (type inference, leading-zero ID flags, sentinel counts, candidate unique-key detection, date range, exact `Decimal` min/max/mean, bounded IQR/Tukey outliers).
@@ -29,7 +31,8 @@ All notable changes to **Data Analysis Agent Skills** are documented in this fil
   - Finalized MIT `LICENSE`, `AGENTS.md`, `pyproject.toml`, `.github/workflows/ci.yml`, `package_release.py`, and test suites (`test_manifests.py`, `test_security.py`, `test_installer.py`, `test_tools.py`, `test_excel_powerbi.py`, `test_python_sql.py`, `test_integration.py`, `test_release.py`, `tests/benchmark.py`).
 
 ### Changed
-- Upgraded `install.py` with `--scope project|user`, `--host agents|codex|antigravity` (`CODEX_HOME` support), `--skills` subset installs, `--dry-run`, atomic rollback `--update`, `--verify`, `--uninstall`, and `--with-agents-md`.
+- Optimized `profile_csv.py --full --deep` and `reconcile.py` with streaming ingestion, per-column low-cardinality bypass, and sequential disk-backed SQLite hash spill (full `1,000,000`-row verification at `~67–68 MiB` OS peak RSS).
+- Upgraded `install.py` with `--scope project|user`, `--host agents|codex|antigravity` (`$CODEX_HOME` support), `--skills` subset installs, `--dry-run`, atomic rollback `--update`, `--verify`, `--uninstall`, and `--with-agents-md`.
 - Deduplicated repeated guardrail boilerplate across specialized `SKILL.md` files while keeping every skill standalone-portable and compliant with `agentskills.io` (`skills-ref 0.1.1`).
 
 ### Fixed

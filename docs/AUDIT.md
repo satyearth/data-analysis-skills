@@ -96,3 +96,22 @@ Current `references/` files total only ~10 KB across all 5 skills. While token-f
 - **P1 (Security & Architecture)**: Deduplicate `SKILL.md` guardrails; harden `profile_csv.py`, `sqlite_readonly.py`, and `sales_workbook.py` (bounds, encodings, Blobs DoS, param validation); add general CSV/XLSX/IPYNB/PBIP inspection & cross-tool reconciliation scripts while preserving existing CLI contracts.
 - **P2 (Knowledge Expansion)**: Upgrade `references/` and `assets/` progressively (Beginner -> Intermediate -> Advanced) without bloating `SKILL.md` entrypoints.
 - **P3 (Verification & Packaging)**: Run adversarial/security tests, multi-OS CI (Windows + Linux), optional `skills-ref` check, `install.py` enhancements, and execute manual Codex + Antigravity `EVALUATION.md` runs.
+
+---
+
+## 7. Final Capability & Verification Classification (`v1.0.0-rc.1`)
+
+| Capability Area | Classification | Evidence / Exact Boundary |
+|---|---|---|
+| Bounded & full 1M-row CSV profiling (`profile_csv.py`) | **Implemented & Runtime-Verified** | Streaming + SQLite spill (`10K`, `100K`, `1M` full runs verified; `68.47 MiB` peak RSS at `1M`) |
+| Cross-tool reconciliation (`reconcile.py`) | **Implemented & Runtime-Verified** | Streaming + SQLite key spill across CSV, JSON, SQLite, XLSX (`1M` rows verified at `66.82 MiB` peak RSS) |
+| Schema-independent CSV->XLSX (`csv_to_workbook.py`, `sales_workbook.py`) | **Native Excel Desktop Verified** | `EXCEL.EXE` COM opened, recalculated (`430.0`, `172.0`, `0.4`, `QA!B6='MATCH'`), verified leading zeros `'00101'`/`'00412'` and native column chart |
+| Static `.xlsx`/`.xlsm` audit (`inspect_workbook.py`) | **Implemented & Runtime-Verified** | `openpyxl` + stdlib XML/zip fallback; detects macros/links/errors/1904; blocks DTD/XXE, zip ratio bombs & path traversal |
+| Excel PivotTables, Power Query UI refresh, Solver, VBA/Office Scripts | **Instruction-Only / M-Templates** | Reference guides & `.pq` templates only; not generated programmatically and not run in interactive Excel GUI |
+| Power BI PBIP/PBIR/TMDL/DAX/Theme validation (`validate_pbip.py`) | **Statically Validated** | Strict pass on `examples/pbip_sales/` (`0` errors, `0` warnings) & catches synthetic broken fixtures |
+| Power BI Desktop refresh, visual rendering & *View as* RLS | **Unsupported Headless / Not Run** | `PBIDesktopStore.exe` present on Windows, no headless automation API; GUI checks remain unrun |
+| Python runtime stack (`DuckDB`, `Polars`, `Pandas`, `NumPy`, `SciPy`, `analyze_csv.py`) | **Implemented & Runtime-Verified** | Real `duckdb 2.0.1`, `polars 2.2.0`, `pandas`, `numpy`, `scipy` cross-validated in `test_runtime_analytics.py` |
+| Static `.ipynb` auditing (`inspect_notebook.py`) | **Implemented & Runtime-Verified** | Audits `eda_template.ipynb` & flags `eval`/`pickle`/`requests`/secrets/stale order/`<script>` without running Jupyter |
+| SQL static lint & read-only SQLite (`lint_sql.py`, `sqlite_readonly.py`) | **Implemented & Runtime-Verified** | Executed locally on SQLite (`mode=ro`, authorizer, `zeroblob` block); 7-dialect SQL matrix statically documented |
+| Remote DB dialects (PostgreSQL, T-SQL, MySQL, BigQuery, Snowflake) | **Dialect Examples & Static Lint Only** | Covered in `references/dialects.md` and `lint_sql.py`; not executed against live remote database servers |
+| Agent Skills Spec & Host Discovery | **Spec Validated / Partial Host** | `5/5` pass `skills-ref 0.1.1`; Antigravity workspace discovery observed; live Codex/Antigravity `E01–E11` sessions Not Run |

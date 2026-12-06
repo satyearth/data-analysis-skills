@@ -99,7 +99,7 @@ This roadmap governs all post-audit phases. **Phase 0 is complete** with the cre
 
 ---
 
-## Phase 6 — Packaging, Installer & Release Readiness *(Complete — Release Candidate)*
+## Phase 6 — Packaging, Installer & Release Readiness *(Complete — `v1.0.0-rc.1`)*
 - **Scope**: Polish cross-platform installation, documentation, and release readiness (without publishing or deploying unless requested).
 - **Deliverables**:
   - Enhanced `install.py` supporting `--scope project|user`, `--host codex|antigravity|auto`, `--dry-run`, `--verify`, `--update`, `--uninstall`, plus optional `AGENTS.md` installation.

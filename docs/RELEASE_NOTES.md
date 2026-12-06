@@ -1,35 +1,36 @@
 # Release Notes — v1.0.0-rc.1 (Release Candidate)
 
-**Release Version:** `1.0.0` (Status: **Release Candidate `v1.0.0-rc.1`** pending native Desktop & live agent host verification)  
+**Release Version:** `v1.0.0-rc.1` (PEP 440 `1.0.0rc1`)  
+**Status:** **Release Candidate** (retains release-candidate versioning pending live Codex/Antigravity session evaluations, interactive Power BI Desktop GUI validation, and remote Linux CI execution)  
 **License:** MIT ([LICENSE](../LICENSE))
 
 ## Highlights
-- **Five Portable Skills**: `data-analysis`, `excel-analysis`, `power-bi-analysis`, `python-analysis`, and `sql-analysis`, all validated with `agentskills validate` (`skills-ref 0.1.1`).
-- **Local-First & Zero Mandatory Paid APIs**: All core profilers, auditors, linters, validators, reconcilers, and installers run on Python 3.10+ standard library; optional open-source packages (`XlsxWriter`, `openpyxl`, `duckdb`, `pandas`, `polars`, `scipy`, etc.) degrade gracefully.
-- **Security-Hardened**: Bounded CSV/ZIP/SQL/JSON inputs, XXE/DTD rejection, zip path-traversal defense, Excel formula-injection protection, read-only SQLite authorizer + `zeroblob`/`randomblob` blocks, non-executing `.ipynb` auditing, and symlink-safe atomic rollback installation.
+- **Five Portable Skills**: `data-analysis`, `excel-analysis`, `power-bi-analysis`, `python-analysis`, and `sql-analysis`, all passing `agentskills validate` (`skills-ref 0.1.1`).
+- **Local-First & Zero Mandatory Paid APIs**: All core scripts run on Python 3.10+ stdlib; optional `XlsxWriter`, `openpyxl`, `duckdb`, `polars`, `pandas`, `numpy`, and `scipy` are runtime-verified in `.venv` and degrade gracefully when absent.
+- **Full 1M-Row Streaming & Spill Support**: `profile_csv.py --full --deep` and `reconcile.py` stream rows and spill high-cardinality hash sets sequentially to temporary SQLite (`~67–68 MiB` OS peak RSS at `1,000,000` rows).
+- **Native Excel Desktop Verified**: Generated `sales_workbook.py` and `csv_to_workbook.py --chart` outputs verified via Excel Desktop (`EXCEL.EXE` COM) recalculation, chart presence, leading-zero string IDs, and QA reconciliation.
+- **Sample PBIP Project Included**: [examples/pbip_sales](file:///c:/Users/Satya/Skills-Dataanalysis/examples/pbip_sales) validated cleanly with `validate_pbip.py`.
+- **Security-Hardened**: Bounded CSV/ZIP/SQL/JSON inputs, XXE/DTD rejection, zip-ratio bomb & traversal defenses, formula-injection protection, read-only SQLite + DuckDB guards, non-executing `.ipynb` auditing, and symlink-safe atomic rollback installation.
 
 ## Installation
-From an extracted release directory:
+From an extracted `data-analysis-agent-skills-v1.0.0-rc.1` directory:
 ```powershell
-# Project-local install (all 5 skills)
+# Project-local install (all 5 skills + AGENTS.md)
 python install.py "C:\path\to\workspace" --with-agents-md
 
-# Preview, independent skill install, or safe rollback update
+# Preview, install selected skills independently, atomic rollback update, verify, or uninstall
 python install.py "C:\path\to\workspace" --dry-run
 python install.py "C:\path\to\workspace" --skills excel-analysis,sql-analysis
 python install.py "C:\path\to\workspace" --update --verify
+python install.py "C:\path\to\workspace" --uninstall
 
-# User-level install (agents | codex | antigravity)
+# User-level install (Codex uses $CODEX_HOME/skills or ~/.codex/skills; Antigravity uses ~/.gemini/config/skills)
 python install.py --scope user --host codex
 python install.py --scope user --host antigravity
 ```
 
-## Compatibility
-- **Hosts**: OpenAI Codex (`.agents/skills/`, `~/.codex/skills`, `$CODEX_HOME/skills`) and Google Antigravity (`.agents/skills/`, `~/.gemini/config/skills`, `AGENTS.md`).
-- **OS & Runtime**: Windows, macOS, and Linux with Python 3.10+ (`SKILL.md` instructions require no Python runtime).
-
 ## Known Limitations & Release-Candidate Caveats
-- **Native Desktop Apps**: Excel Desktop live formula recalculation/pivots/Power Query refresh and Power BI Desktop PBIX import/theme/DAX/RLS rendering are **not automated** and remain unverified in native GUI applications.
-- **Live Agent Evaluations**: Automated tests validate scripts, manifests, security guards, and golden arithmetic; live multi-turn Codex & Antigravity prompt evaluations (`docs/EVALUATION.md`) are marked `Not Run`.
-- **Optional Libraries**: `duckdb` and `polars` are not installed in the local test environment; `duckdb_query.py` missing-dependency fallback was tested via mocking.
-- **CI Matrix**: `.github/workflows/ci.yml` YAML was validated locally; remote GitHub Actions Linux/Windows execution occurs upon repository push.
+- **Power BI Desktop GUI**: Interactive refresh, visual rendering, and *View as* RLS roles are **not automated** and remain unverified in Power BI Desktop GUI.
+- **Excel Desktop Interactive UI**: PivotTable creation, Power Query UI refresh, Solver UI, and VBA/Office Scripts are instruction/template-only and untested in interactive Excel UI.
+- **Live Agent Evaluations**: Fresh-session multi-turn Codex & Antigravity evaluations (`docs/EVALUATION.md`) remain `Not Run` (`codex` CLI unavailable locally).
+- **Remote Linux CI**: `.github/workflows/ci.yml` validated locally via `PyYAML`, awaiting remote GitHub Actions run.
