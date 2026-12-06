@@ -1,110 +1,126 @@
 # Data Analysis Agent Skills
 
-A lightweight, open-standard ([Agent Skills specification](https://agentskills.io/specification)) collection of five modular skills for **cross-tool data analysis**, **Excel**, **Power BI**, **Python**, and **SQL**—built for **OpenAI Codex** and **Google Antigravity**.
+A lightweight, platform-independent collection of five open-standard [Agent Skills](https://agentskills.io/specification) for **cross-tool data analysis**, **Excel**, **Power BI**, **Python**, and **SQL**. Works across **OpenAI Codex**, **Google Antigravity**, **Claude Code**, **VS Code GitHub Copilot**, **Cursor**, **Gemini CLI**, and other Agent Skills-compatible agents.
 
-## Why Install These Skills?
+## What These Skills Do & Why Install Them
 
-General-purpose coding agents often make subtle analytical mistakes: stripping leading zeros from string IDs (`00412` → `412`), reporting `0%` margin when revenue is zero instead of `null`, silently amplifying rows on many-to-many joins, or rounding currency with floats.
+General-purpose coding agents often introduce subtle analytical bugs: stripping leading zeros from string IDs (`00412` → `412`), reporting `0%` margin on zero revenue instead of `null`, silently amplifying totals across many-to-many joins, or losing decimal precision on currency.
 
-These skills give your agent concise analytical workflows, domain references, checklists, and templates—plus optional local Python helpers—while using progressive disclosure so only the activated skill loads into context.
+Installing these skills gives your agent structured workflows, statistical and modeling references, QA checklists, and starter templates—plus optional local Python utilities—loaded progressively only when an analytical task matches.
 
-## Skill Instructions vs. Optional Helpers
+## Skill Instructions vs. Optional Local Helpers
 
-- **Skill instructions (`SKILL.md`, `references/`, `assets/`):** Pure Markdown guidance, formulas, DAX/M patterns, SQL templates, and notebook templates. **No Python environment or packages are required** if you only want agent guidance.
-- **Optional executable helpers (`scripts/`):** Focused Python 3.10+ command-line utilities that you or your agent can run locally for deterministic profiling, reconciliation, SQL/PBIP linting, workbook inspection, or notebook safety audits.
-- **Sample fixtures ([`examples/`](examples/)):** Small CSVs, a SQLite query sample, and a static PBIP/TMDL structure fixture for testing prompts and scripts.
+- **Skill instructions (`SKILL.md`, `references/`, `assets/`):** Pure Markdown guidance, formulas, DAX/Power Query patterns, SQL templates, and a starter notebook template. **Requires zero Python packages or runtime dependencies.**
+- **Optional executable helpers (`scripts/`):** Focused Python 3.10+ CLI tools inside each skill for repeatable CSV profiling, cross-tool reconciliation, workbook inspection, SQL/PBIP linting, read-only SQLite/DuckDB queries, and notebook auditing.
+- **Sample fixtures ([`examples/`](examples/)):** Small CSVs, SQL, and a static PBIP/TMDL structure fixture for trying prompts and scripts.
 
 ## Included Skills
 
-| Skill | Focus & Domain Knowledge | Optional Scripts (`scripts/`) |
+| Skill | Coverage | Optional Scripts (`scripts/`) |
 |---|---|---|
-| [`data-analysis`](.agents/skills/data-analysis/SKILL.md) | Problem framing, EDA, statistics, A/B testing, forecasting, visualization, governance, reconciliation | `profile_csv.py`, `reconcile.py` |
+| [`data-analysis`](.agents/skills/data-analysis/SKILL.md) | Problem framing, EDA, math/stats, A/B testing, forecasting, viz, governance, reconciliation | `profile_csv.py`, `reconcile.py` |
 | [`excel-analysis`](.agents/skills/excel-analysis/SKILL.md) | Formulas, dynamic arrays, `LET`/`LAMBDA`, Power Query M, Power Pivot, Solver, workbook QA | `csv_to_workbook.py`, `inspect_workbook.py`, `sales_workbook.py` |
 | [`power-bi-analysis`](.agents/skills/power-bi-analysis/SKILL.md) | Star schema, DAX filter context, time intelligence, PBIP/PBIR/TMDL, RLS/OLS, VertiPaq | `validate_pbip.py` |
-| [`python-analysis`](.agents/skills/python-analysis/SKILL.md) | NumPy, pandas, Polars, DuckDB, SciPy, statsmodels, scikit-learn, plotting, `.ipynb` safety | `analyze_csv.py`, `duckdb_query.py`, `inspect_notebook.py`, `sales_summary.py` |
-| [`sql-analysis`](.agents/skills/sql-analysis/SKILL.md) | Joins, CTEs, window functions, cohorts/funnels/RFM, 7-dialect matrix, SCD2, tuning | `lint_sql.py`, `sqlite_readonly.py` |
+| [`python-analysis`](.agents/skills/python-analysis/SKILL.md) | NumPy, pandas, Polars, DuckDB, SciPy, statsmodels, scikit-learn, plotting, `.ipynb` audits | `analyze_csv.py`, `duckdb_query.py`, `inspect_notebook.py`, `sales_summary.py` |
+| [`sql-analysis`](.agents/skills/sql-analysis/SKILL.md) | Joins, CTEs, windows, cohorts/funnels/RFM, 7-dialect matrix, SCD2, query tuning | `lint_sql.py`, `sqlite_readonly.py` |
 
-## Download
+## Agent Compatibility & Installation Paths
 
-Choose either option to get the repository locally:
+All five skills live once under [`.agents/skills/`](.agents/skills/) in standard `agentskills.io` layout (`SKILL.md`, `references/`, `assets/`, `scripts/`). Copy the folders into whichever scope your agent reads, or use `npx skills`:
 
-- **Git clone (`v1.0.0` release):**
-  ```bash
-  git clone --branch v1.0.0 https://github.com/satyearth/data-analysis-skills.git
-  cd data-analysis-skills
-  ```
-- **Direct download (no Git required):**
-  Download the [`v1.0.0` source ZIP](https://github.com/satyearth/data-analysis-skills/archive/refs/tags/v1.0.0.zip) from the [v1.0.0 GitHub Release](https://github.com/satyearth/data-analysis-skills/releases/tag/v1.0.0), extract it, and open a terminal inside the extracted folder.
+| Agent / Host | Project-Level Path | Global / Personal Path | Invocation |
+|---|---|---|---|
+| **OpenAI Codex** ([docs](https://developers.openai.com/codex/skills)) | `.agents/skills/` | `~/.agents/skills/` | Auto, `$skill-name`, or `/skills` |
+| **Google Antigravity** ([docs](https://antigravity.google/docs/skills)) | `.agents/skills/` | `~/.gemini/config/skills/` *(IDE also reads `~/.gemini/antigravity/skills/`)* | Auto or `/skill-name` |
+| **Claude Code** ([docs](https://code.claude.com/docs/en/skills)) | `.claude/skills/` | `~/.claude/skills/` | Auto or `/skill-name` |
+| **VS Code GitHub Copilot** ([docs](https://code.visualstudio.com/docs/agents/reference/agent-skills-reference#_skill-locations)) | `.github/skills/` | `~/.copilot/skills/` | Auto or `/skill-name` |
+| **Cursor** ([docs](https://cursor.com/docs/context/skills)) | `.agents/skills/` or `.cursor/skills/` | `~/.agents/skills/` or `~/.cursor/skills/` | Auto or `/` menu |
+| **Gemini CLI** ([docs](https://geminicli.com/docs/cli/skills)) | `.agents/skills/` or `.gemini/skills/` | `~/.agents/skills/` or `~/.gemini/skills/` | Auto (`/skills list`, `/skills reload`) |
+| **Other compatible agents** | Agent's project skills folder | Agent's user skills folder | Per host specification |
 
-## Installation (Codex & Antigravity)
+- **Project-level install** scopes skills to one repository (committable in Git for teams).
+- **Global install** makes skills available across all projects on your machine.
 
-You can install skills **per project** (recommended for team repos) or **globally** (for all projects on your machine).
+## Installation Options
 
-### Which Scope Should You Pick?
+### Option 1: Standard `npx skills` CLI (Node.js)
 
-| Scope | Path | Behavior |
-|---|---|---|
-| **Project-level** (Codex & Antigravity) | `<your-project>/.agents/skills/` | Shared in Git; automatically discovered in that repository. |
-| **Global — OpenAI Codex** | `~/.agents/skills/` (`$HOME/.agents/skills/`) | Personal skills available across all projects in Codex CLI, IDE, and app ([Codex docs](https://developers.openai.com/codex/skills)). |
-| **Global — Google Antigravity** | `~/.gemini/config/skills/` | Shared across Antigravity App, CLI, and IDE ([Antigravity docs](https://antigravity.google/docs/skills); IDE also checks `~/.gemini/antigravity/skills/`). |
+Inspect available skills without installing:
 
-Run the copy commands from inside the downloaded `data-analysis-skills` directory:
+```bash
+npx skills add satyearth/data-analysis-skills --list
+```
+
+Install interactively for detected agents (or globally / selectively):
+
+```bash
+# Project-level install (interactive agent/skill prompt)
+npx skills add satyearth/data-analysis-skills
+
+# Global install, or install a single skill
+npx skills add satyearth/data-analysis-skills -g
+npx skills add satyearth/data-analysis-skills --skill sql-analysis
+```
+
+### Option 2: Git Clone or Direct `v1.0.0` Download + Folder Copy
+
+First, get the files via **Git** or **direct ZIP download**:
+
+```bash
+# Git clone (published v1.0.0 release)
+git clone --branch v1.0.0 https://github.com/satyearth/data-analysis-skills.git
+cd data-analysis-skills
+```
+
+Without Git, download the [`v1.0.0` source ZIP](https://github.com/satyearth/data-analysis-skills/archive/refs/tags/v1.0.0.zip) from the [v1.0.0 Release](https://github.com/satyearth/data-analysis-skills/releases/tag/v1.0.0), unzip it, and open a terminal inside the extracted folder.
+
+Next, copy the five skill folders from `.agents/skills/` to your chosen destination path from the compatibility table above:
 
 #### Windows (PowerShell)
 
 ```powershell
-# 1. Project-level install (works for both Codex and Antigravity)
-$target = "C:\Path\To\YourProject\.agents\skills"
-New-Item -ItemType Directory -Force -Path $target | Out-Null
-Copy-Item -Recurse -Force .\.agents\skills\* $target
-
-# 2a. Global install for OpenAI Codex ($HOME\.agents\skills)
-$codexGlobal = "$HOME\.agents\skills"
-New-Item -ItemType Directory -Force -Path $codexGlobal | Out-Null
-Copy-Item -Recurse -Force .\.agents\skills\* $codexGlobal
-
-# 2b. Global install for Google Antigravity ($HOME\.gemini\config\skills)
-$agyGlobal = "$HOME\.gemini\config\skills"
-New-Item -ItemType Directory -Force -Path $agyGlobal | Out-Null
-Copy-Item -Recurse -Force .\.agents\skills\* $agyGlobal
+# Choose one target path from the compatibility table:
+#   Shared project (.agents):        "C:\Path\To\YourProject\.agents\skills"
+#   Codex / Cursor / Gemini global:  "$HOME\.agents\skills"
+#   Antigravity global:              "$HOME\.gemini\config\skills"
+#   Claude Code (project / global):  "C:\Path\To\YourProject\.claude\skills"  |  "$HOME\.claude\skills"
+#   VS Code Copilot (proj / global): "C:\Path\To\YourProject\.github\skills"  |  "$HOME\.copilot\skills"
+$dest = "$HOME\.agents\skills"
+New-Item -ItemType Directory -Force -Path $dest | Out-Null
+Copy-Item -Recurse -Force .\.agents\skills\* $dest
 ```
 
 #### macOS / Linux (Bash / Zsh)
 
 ```bash
-# 1. Project-level install (works for both Codex and Antigravity)
-mkdir -p /path/to/your-project/.agents/skills
-cp -R .agents/skills/* /path/to/your-project/.agents/skills/
-
-# 2a. Global install for OpenAI Codex
-mkdir -p ~/.agents/skills
-cp -R .agents/skills/* ~/.agents/skills/
-
-# 2b. Global install for Google Antigravity
-mkdir -p ~/.gemini/config/skills
-cp -R .agents/skills/* ~/.gemini/config/skills/
+# Choose one target path from the compatibility table:
+#   Shared project (.agents):        "/path/to/your-project/.agents/skills"
+#   Codex / Cursor / Gemini global:  "$HOME/.agents/skills"
+#   Antigravity global:              "$HOME/.gemini/config/skills"
+#   Claude Code (project / global):  "/path/to/your-project/.claude/skills"  |  "$HOME/.claude/skills"
+#   VS Code Copilot (proj / global): "/path/to/your-project/.github/skills"  |  "$HOME/.copilot/skills"
+DEST="$HOME/.agents/skills"
+mkdir -p "$DEST"
+cp -R .agents/skills/* "$DEST/"
 ```
 
-To install only specific skills, copy individual subfolders instead of `*` (for example, `.\.agents\skills\sql-analysis`). Restart or open a new session if your host does not hot-reload added skills (in Antigravity CLI, run `/skills reload`).
+To install only selected skills, replace `*` with a specific folder (such as `.agents/skills/sql-analysis`). Start a new agent session if your host does not reload added skills automatically.
 
-## Usage & Example Prompts
+## Explicit Invocation & Example Prompts
 
-Both hosts trigger skills **automatically** when your request matches a skill description, or **explicitly**:
+Describe your task naturally to trigger matching skills automatically, or invoke explicitly (`$skill-name` in Codex, `/skill-name` in Antigravity, Claude Code, VS Code Copilot, or Cursor):
 
-- **OpenAI Codex:** Type `$skill-name` (Codex CLI / IDE extension), use `/skills`, or `@` in ChatGPT.
-- **Google Antigravity:** Type `/skill-name` directly in chat.
+| Skill | Prompt Example |
+|---|---|
+| `data-analysis` | `Use data-analysis to profile examples/orders_edge_cases.csv for leading-zero IDs, sentinel strings, missing costs, and duplicate order rows.` |
+| `excel-analysis` | `Use excel-analysis to convert examples/case_study_retail.csv into an XLSX workbook with dynamic summary formulas, formatting, and a chart.` |
+| `power-bi-analysis` | `Use power-bi-analysis to design a star schema, CALENDAR date table, and DIVIDE-safe revenue and YoY margin measures for retail orders.` |
+| `python-analysis` | `Use python-analysis to summarize examples/sales.csv using Decimal totals and audit .agents/skills/python-analysis/assets/eda_template.ipynb.` |
+| `sql-analysis` | `Use sql-analysis to review examples/sales.sql for null traps and convert it into a PostgreSQL monthly cohort retention query.` |
 
-| Skill | Explicit Invocation | Example Prompt |
-|---|---|---|
-| `data-analysis` | `$data-analysis` / `/data-analysis` | `Profile examples/orders_edge_cases.csv for leading-zero IDs, sentinels, and duplicates, and reconcile revenue across SQL and Excel.` |
-| `excel-analysis` | `$excel-analysis` / `/excel-analysis` | `Turn examples/case_study_retail.csv into an XLSX workbook with dynamic summary formulas, formatting checks, and a chart.` |
-| `power-bi-analysis` | `$power-bi-analysis` / `/power-bi-analysis` | `Design a star schema, CALENDAR date table, and DIVIDE-safe revenue and YoY margin measures for a retail orders fact table.` |
-| `python-analysis` | `$python-analysis` / `/python-analysis` | `Summarize examples/sales.csv using Decimal totals and check .agents/skills/python-analysis/assets/eda_template.ipynb before execution.` |
-| `sql-analysis` | `$sql-analysis` / `/sql-analysis` | `Review examples/sales.sql for null-division or grain bugs and convert it into a PostgreSQL cohort retention query.` |
+### Running Optional Helper Scripts Directly
 
-### Running Optional Local Helper Scripts
-
-All core helpers run with **Python 3.10+ standard library**:
+Core helpers run with **Python 3.10+ standard library**:
 
 ```bash
 python .agents/skills/data-analysis/scripts/profile_csv.py examples/orders_edge_cases.csv --deep
@@ -115,7 +131,7 @@ python .agents/skills/python-analysis/scripts/inspect_notebook.py .agents/skills
 python .agents/skills/sql-analysis/scripts/lint_sql.py examples/sales.sql --fail-on-error --strict
 ```
 
-With optional Excel packages installed (`requirements-optional.txt`), you can also generate workbooks locally:
+With optional Excel packages installed, generate and inspect `.xlsx` files locally:
 
 ```bash
 python .agents/skills/excel-analysis/scripts/csv_to_workbook.py examples/case_study_retail.csv retail.xlsx --chart
@@ -124,25 +140,29 @@ python .agents/skills/excel-analysis/scripts/inspect_workbook.py retail.xlsx
 
 ## Optional Dependencies
 
-- **Zero dependencies required for skill discovery/instructions:** Markdown skills, references, and templates require no Python packages.
-- **Python 3.10+ standard library:** Powers `profile_csv.py`, `reconcile.py`, `validate_pbip.py`, `analyze_csv.py`, `sales_summary.py`, `inspect_notebook.py`, `lint_sql.py`, `sqlite_readonly.py`, and stdlib XML inspection in `inspect_workbook.py`.
-- **Optional Excel workbook packages ([`requirements-optional.txt`](requirements-optional.txt)):** Lists `XlsxWriter>=3.2,<4` and `openpyxl>=3.1,<4`, required only by `csv_to_workbook.py` and `sales_workbook.py` to write `.xlsx` files (and for `openpyxl` mode in `inspect_workbook.py`):
+- **Skill instructions only:** No Python dependencies required.
+- **Core helper scripts:** Python 3.10+ standard library only (`inspect_workbook.py` also includes a stdlib XML fallback).
+- **Optional Excel libraries ([`requirements-optional.txt`](requirements-optional.txt)):** Lists `XlsxWriter>=3.2,<4` and `openpyxl>=3.1,<4`, used by `csv_to_workbook.py`, `sales_workbook.py`, and `openpyxl` mode in `inspect_workbook.py`:
   ```bash
   pip install -r requirements-optional.txt
   ```
-- **Optional DuckDB (`duckdb` package):** Not listed in `requirements-optional.txt`. Install `pip install duckdb` only if you want to run `python .agents/skills/python-analysis/scripts/duckdb_query.py query.sql --allow-local-files` (without `duckdb`, the script exits with a clear `ImportError` explaining the missing package).
-- **Broader Python analytics libraries:** Reference guides in [`python-analysis`](.agents/skills/python-analysis/references/libraries.md) cover `pandas`, `polars`, `numpy`, `scipy`, `statsmodels`, and `scikit-learn` for code you or your agent write in your own project environment.
+- **Optional DuckDB (`duckdb`):** Not included in `requirements-optional.txt`. Install `pip install duckdb` only to run `.agents/skills/python-analysis/scripts/duckdb_query.py` (otherwise it raises an informative `ImportError`).
+- **Other Python data libraries:** [`python-analysis`](.agents/skills/python-analysis/references/libraries.md) includes guidance for `pandas`, `polars`, `numpy`, `scipy`, `statsmodels`, and `scikit-learn` when installed in your own project environment.
 
-## Limitations & Scope
+## Standard Compatibility vs. Verified Runtime Behavior
 
-- **Static templates vs. desktop apps:** Scripted `.xlsx` files store un-recalculated Excel formulas until opened in Microsoft Excel (or LibreOffice Calc); PivotTables and Power Query M refreshes require Excel Desktop. Power BI checks in `validate_pbip.py` perform offline static linting only ([`examples/pbip_sales/`](examples/pbip_sales/) is a lightweight structure fixture without data partitions)—data refresh, visual rendering, DAX evaluation, and RLS verification require Power BI Desktop on Windows.
-- **Script guardrails are not a sandbox:** Bundled scripts make no network requests, enforce configurable row/field bounds, prefix spreadsheet formula characters (`=`, `+`, `-`, `@`, `\t`, `\r`) when exporting text cells, open SQLite read-only (`mode=ro` plus authorizer checks), block XML DTD/XXE and zip path-traversal/compression-ratio anomalies, and flag risky constructs in `.ipynb`/SQL inputs. They reduce common hazards inside the helper scripts but do not sandbox arbitrary code executed by your agent or user shell.
-- **Host data handling:** Codex and Antigravity still transmit prompts and inspected workspace context to your configured AI provider under that client's privacy settings.
-- **Test coverage:** Repository CI validates all `5` skill manifests (`agentskills validate`) and the `10` consolidated unit/security tests in [`tests/`](tests/); Power BI Desktop GUI checks and live end-to-end multi-turn host benchmarks are outside automated CI.
+- **Verified in this repository:**
+  - All `5` `SKILL.md` manifests conform to the `agentskills.io` specification (`agentskills validate` passes on every skill in GitHub Actions CI and local checks).
+  - All `10` consolidated unit and security tests pass in [`tests/`](tests/), verifying script behavior, link integrity, CSV bounds, SQLite read-only/authorizer checks, formula-prefix quoting, XML DTD/zip-traversal/zip-ratio guards, and `.ipynb`/PBIP/SQL static checks.
+  - `npx skills add satyearth/data-analysis-skills --list` cleanly discovers all `5` skills from the public GitHub repository.
+- **Standards-based compatibility (not runtime-tested across every client):**
+  - Cross-agent compatibility with Codex, Antigravity, Claude Code, VS Code GitHub Copilot, Cursor, and Gemini CLI is established via `agentskills.io` spec compliance and official vendor documentation rather than automated end-to-end suites inside each client application.
+- **Practical limitations:**
+  - Generated `.xlsx` formulas are stored un-recalculated until opened in Excel or LibreOffice Calc; PivotTables and Power Query refreshes require Microsoft Excel Desktop.
+  - [`validate_pbip.py`](.agents/skills/power-bi-analysis/scripts/validate_pbip.py) checks static text structure only ([`examples/pbip_sales/`](examples/pbip_sales/) has no loaded data partitions); visual rendering, refresh, DAX evaluation, and RLS require Power BI Desktop on Windows.
+  - Script input/read-only guardrails reduce risks in the bundled scripts themselves; they are not an OS sandbox, and your AI host sends read workspace context to its configured model provider.
 
-## Development Check & License
-
-Run the local test suite after edits:
+## Local Test Check & License
 
 ```bash
 python -m unittest discover -s tests -v
