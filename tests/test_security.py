@@ -58,6 +58,8 @@ class SecurityAndValidationTests(unittest.TestCase):
             for fn_sql in blocked_queries:
                 with self.assertRaises((sqlite3.Error, ValueError)):
                     sqlite_mod.query(db_path, fn_sql)
+            with self.assertRaises((sqlite3.Error, ValueError)):
+                reconcile_mod.reconcile(SAMPLE, db_path, sql_b='SELECT 1; DROP TABLE t')
 
             with self.assertRaises(TypeError):
                 sqlite_mod.query(db_path, 'SELECT * FROM t', params='not-a-sequence')
