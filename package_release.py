@@ -10,17 +10,20 @@ ROOT = Path(__file__).resolve().parent
 VERSION = '1.0.0-rc.1'
 ARCHIVE_NAME = f'data-analysis-agent-skills-v{VERSION}.zip'
 FIXED_ZIP_TIME = (2026, 12, 7, 0, 0, 0)
-EXCLUDED_TOP = {'.git', '.venv', 'venv', 'dist', 'build', '.pytest_cache', '__pycache__', '.vscode', '.idea'}
+EXCLUDED_TOP = {'.git', '.venv', 'venv', 'env', 'dist', 'build', '.pytest_cache', '__pycache__', '.vscode', '.idea', 'htmlcov'}
 EXCLUDED_PARTS = {'__pycache__', '.pytest_cache', '.venv'}
+EXCLUDED_NAMES = {'.DS_Store', 'Thumbs.db', 'desktop.ini', '.coverage'}
 EXCLUDED_SUFFIXES = {'.pyc', '.pyo', '.pyd', '.xlsx', '.xlsm', '.db', '.sqlite', '.sqlite3'}
 
 
 def _should_include(rel: Path) -> bool:
     if not rel.parts:
         return False
-    if rel.parts[0] in EXCLUDED_TOP:
+    if rel.parts[0] in EXCLUDED_TOP or rel.parts[0].endswith('.egg-info'):
         return False
-    if any(part in EXCLUDED_PARTS for part in rel.parts):
+    if any(part in EXCLUDED_PARTS or part.endswith('.egg-info') for part in rel.parts):
+        return False
+    if rel.name in EXCLUDED_NAMES:
         return False
     return rel.suffix.lower() not in EXCLUDED_SUFFIXES
 
