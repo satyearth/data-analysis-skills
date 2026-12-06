@@ -34,7 +34,7 @@ class ReleasePackagingTests(unittest.TestCase):
             self.assertTrue(zip_path.is_file())
 
             manifest = json.loads(Path(out1['manifest']).read_text(encoding='utf-8'))
-            self.assertEqual(manifest['version'], '1.0.0')
+            self.assertEqual(manifest['version'], '1.0.0-rc.1')
             self.assertEqual(manifest['archive_sha256'], out1['archive_sha256'])
 
             sums_txt = Path(out1['checksums']).read_text(encoding='utf-8')
@@ -49,7 +49,7 @@ class ReleasePackagingTests(unittest.TestCase):
                     self.assertFalse(any(forbidden in n for n in names), f'Forbidden entry matching {forbidden}')
                 zf.extractall(extract_dir)
 
-            pkg_root = Path(extract_dir) / 'data-analysis-agent-skills-v1.0.0'
+            pkg_root = Path(extract_dir) / 'data-analysis-agent-skills-v1.0.0-rc.1'
             proc = subprocess.run(
                 [sys.executable, str(pkg_root / 'install.py'), target_ws, '--with-agents-md'],
                 capture_output=True,

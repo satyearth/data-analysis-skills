@@ -5,6 +5,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -26,6 +27,9 @@ sqlite_mod = _load('sqlite_readonly_sec', SKILLS / 'sql-analysis' / 'scripts' / 
 summary_mod = _load('sales_summary_sec', SKILLS / 'python-analysis' / 'scripts' / 'sales_summary.py')
 excel_mod = _load('sales_workbook_sec', SKILLS / 'excel-analysis' / 'scripts' / 'sales_workbook.py')
 csv_to_wb_mod = _load('csv_to_wb_sec', SKILLS / 'excel-analysis' / 'scripts' / 'csv_to_workbook.py')
+inspect_wb_mod = _load('inspect_wb_sec', SKILLS / 'excel-analysis' / 'scripts' / 'inspect_workbook.py')
+validate_pbip_mod = _load('validate_pbip_sec', SKILLS / 'power-bi-analysis' / 'scripts' / 'validate_pbip.py')
+duckdb_mod = _load('duckdb_sec', SKILLS / 'python-analysis' / 'scripts' / 'duckdb_query.py')
 installer_mod = _load('installer_sec', ROOT / 'install.py')
 
 
@@ -132,6 +136,29 @@ class SecurityAndValidationTests(unittest.TestCase):
             ws = Path(d)
             with mock.patch.object(Path, 'is_symlink', return_value=True), self.assertRaises(ValueError):
                 installer_mod.resolve_target(ws, scope='project')
+
+    def test_zip_ratio_pbip_symlink_and_oversized_sql_guards(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            # Highly compressible repeated zeros triggering zip-ratio > MAX_ZIP_RATIO
+            bomb_xlsx = tmp / 'bomb.xlsx'
+            with zipfile.ZipFile(bomb_xlsx, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr('xl/workbook.xml', b' ' * (500 * 1024))
+            with self.assertRaises(ValueError):
+                inspect_wb_mod.inspect_workbook(bomb_xlsx, engine='stdlib')
+
+            pbip_dir = tmp / 'pbip'
+            pbip_dir.mkdir()
+            (pbip_dir / 'Sales.pbip').write_text('{"artifacts": []}', encoding='utf-8')
+            with mock.patch.object(Path, 'is_symlink', return_value=True), self.assertRaises(ValueError):
+                validate_pbip_mod.validate_pbip(pbip_dir)
+
+            big_sql = tmp / 'big.sql'
+            big_sql.write_text('SELECT 1' + (' ' * (sqlite_mod.MAX_SQL_BYTES + 10)), encoding='utf-8')
+            with self.assertRaises(ValueError):
+                sqlite_mod._read_sql_file(big_sql)
+            with self.assertRaises(ValueError):
+                duckdb_mod._read_sql_file(big_sql)
 
 
 if __name__ == '__main__':

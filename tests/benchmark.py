@@ -2,7 +2,9 @@
 import csv
 import importlib.util
 import json
+import os
 import platform
+import subprocess
 import sys
 import tempfile
 import time
@@ -42,14 +44,65 @@ def _generate_csv(path: Path, n_rows: int) -> None:
             ])
 
 
-def _measure(fn):
-    tracemalloc.start()
+def _measure_wall_and_mem(fn, *, measure_tracemalloc: bool):
+    if measure_tracemalloc:
+        tracemalloc.start()
+        t0 = time.perf_counter()
+        res = fn()
+        elapsed = time.perf_counter() - t0
+        _, peak = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+        return {'seconds': round(elapsed, 4), 'peak_python_mib': round(peak / (1024 * 1024), 2)}, res
+
     t0 = time.perf_counter()
     res = fn()
     elapsed = time.perf_counter() - t0
-    _, peak = tracemalloc.get_traced_memory()
-    tracemalloc.stop()
-    return {'seconds': round(elapsed, 4), 'peak_mib': round(peak / (1024 * 1024), 2)}, res
+    return {'seconds': round(elapsed, 4)}, res
+
+
+def _measure_subprocess_rss_mib(script_path: Path, args: list[str]) -> dict:
+    """Measure real CLI wall-clock seconds and actual worker OS peak RSS in a clean subprocess."""
+    if os.name == 'nt':
+        code = (
+            "import ctypes, ctypes.wintypes as w, json, runpy, sys, time\n"
+            "class PMC(ctypes.Structure):\n"
+            "    _fields_=[('cb',w.DWORD),('PageFaultCount',w.DWORD),('PeakWorkingSetSize',ctypes.c_size_t),"
+            "('WorkingSetSize',ctypes.c_size_t),('QuotaPeakPagedPoolUsage',ctypes.c_size_t),"
+            "('QuotaPagedPoolUsage',ctypes.c_size_t),('QuotaPeakNonPagedPoolUsage',ctypes.c_size_t),"
+            "('QuotaNonPagedPoolUsage',ctypes.c_size_t),('PagefileUsage',ctypes.c_size_t),('PeakPagefileUsage',ctypes.c_size_t)]\n"
+            "k32=ctypes.windll.kernel32\n"
+            "k32.GetCurrentProcess.restype=w.HANDLE\n"
+            "k32.K32GetProcessMemoryInfo.argtypes=[w.HANDLE,ctypes.POINTER(PMC),w.DWORD]\n"
+            "k32.K32GetProcessMemoryInfo.restype=w.BOOL\n"
+            "script=sys.argv[1]; sys.argv=[script]+sys.argv[2:]\n"
+            "t0=time.perf_counter()\n"
+            "try:\n"
+            "    runpy.run_path(script, run_name='__main__')\n"
+            "    rc=0\n"
+            "except SystemExit as e:\n"
+            "    rc=int(e.code) if isinstance(e.code, int) else (1 if e.code else 0)\n"
+            "dt=time.perf_counter()-t0\n"
+            "pmc=PMC(); pmc.cb=ctypes.sizeof(PMC)\n"
+            "k32.K32GetProcessMemoryInfo(k32.GetCurrentProcess(),ctypes.byref(pmc),pmc.cb)\n"
+            "sys.stderr.write(json.dumps({'rc':rc,'seconds':round(dt,4),'peak_rss_mib':round(pmc.PeakWorkingSetSize/(1024*1024),2)})+'\\n')\n"
+        )
+    else:
+        code = (
+            "import json, resource, runpy, sys, time\n"
+            "script=sys.argv[1]; sys.argv=[script]+sys.argv[2:]\n"
+            "t0=time.perf_counter()\n"
+            "try:\n"
+            "    runpy.run_path(script, run_name='__main__')\n"
+            "    rc=0\n"
+            "except SystemExit as e:\n"
+            "    rc=int(e.code) if isinstance(e.code, int) else (1 if e.code else 0)\n"
+            "dt=time.perf_counter()-t0\n"
+            "rss=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss\n"
+            "mib=(rss/(1024*1024)) if sys.platform=='darwin' else (rss/1024)\n"
+            "sys.stderr.write(json.dumps({'rc':rc,'seconds':round(dt,4),'peak_rss_mib':round(mib,2)})+'\\n')\n"
+        )
+    proc = subprocess.run([sys.executable, '-c', code, str(script_path), *args], capture_output=True, text=True, check=True)
+    return json.loads(proc.stderr.strip().splitlines()[-1])
 
 
 def measure_token_footprint() -> dict:
@@ -83,31 +136,22 @@ def run_benchmarks():
         'token_footprint': measure_token_footprint(),
         'workloads': {},
     }
+    prof_cli = SKILLS / 'data-analysis' / 'scripts' / 'profile_csv.py'
+    sum_cli = SKILLS / 'python-analysis' / 'scripts' / 'sales_summary.py'
+    rec_cli = SKILLS / 'data-analysis' / 'scripts' / 'reconcile.py'
+
     with tempfile.TemporaryDirectory() as d:
         tmp = Path(d)
         for n in (10_000, 100_000, 1_000_000):
             csv_path = tmp / f'sales_{n}.csv'
             _generate_csv(csv_path, n)
             entry = {}
-            prof_limit = min(n, profile_mod.MAX_LIMIT)
-            entry['profile_deep'], prof_out = _measure(
-                lambda p=csv_path, lim=prof_limit: profile_mod.profile(p, limit=lim, deep=True)
+
+            entry['profile_deep_full'] = _measure_subprocess_rss_mib(prof_cli, [str(csv_path), '--deep', '--full'])
+            entry['sales_summary'] = _measure_subprocess_rss_mib(sum_cli, [str(csv_path)])
+            entry['reconcile_csv_to_csv'] = _measure_subprocess_rss_mib(
+                rec_cli, [str(csv_path), str(csv_path), '--sum-cols', 'revenue,cost', '--key-cols', 'order_id']
             )
-            entry['profile_deep']['rows_profiled'] = prof_out['rows_profiled']
-            entry['profile_deep']['truncated'] = prof_out['truncated']
-
-            entry['sales_summary'], sum_out = _measure(lambda p=csv_path: summary_mod.summarize(p))
-            entry['sales_summary']['rows'] = sum_out['rows']
-
-            if n <= reconcile_mod.MAX_ROWS:
-                entry['reconcile_csv_to_csv'], rec_out = _measure(
-                    lambda p=csv_path: reconcile_mod.reconcile(p, p, sum_cols=('revenue', 'cost'), key_cols=('order_id',))
-                )
-                entry['reconcile_csv_to_csv']['passed'] = rec_out['passed']
-            else:
-                entry['reconcile_csv_to_csv'] = {
-                    'skipped_by_guard': f'Exceeds MAX_ROWS ({reconcile_mod.MAX_ROWS:,}); use DuckDB/SQLite for >=1M rows'
-                }
             results['workloads'][f'{n}_rows'] = entry
             csv_path.unlink(missing_ok=True)
     return results
