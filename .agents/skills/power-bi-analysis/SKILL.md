@@ -4,24 +4,25 @@ description: Design, develop, review and validate Power BI reports, DAX measures
 license: MIT
 compatibility: Platform-independent for DAX, M, and PBIP/PBIR/TMDL text design; Power BI Desktop (Windows) required for PBIX rendering, refresh, and RLS testing.
 metadata:
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Power BI Analysis
 
 ## Workflow
-1. Identify Power BI Desktop version, project format (`PBIP`/`PBIR`/`TMDL` vs `PBIX`), target service/license, data access mode, and audience.
-2. Profile sources; design a star schema at declared fact grain with unique dimensions, a contiguous Date table, active `1:*` single-direction relationships, and explicit DAX measures.
-3. Author transformations in Power Query M and metrics in DAX (`DIVIDE` for zero-safe ratios); verify filter context, role-playing dates, and totals across slicers.
-4. For existing `PBIP`/`PBIR`/`TMDL` folders, inspect schema first and make minimal edits preserving IDs and lineage. Without Desktop, deliver blueprints and snippets using [report-spec.md](assets/report-spec.md), [report-theme.json](assets/report-theme.json), and [sales-measures.dax](assets/sales-measures.dax)—never a fake PBIX.
-5. Validate refresh, measure totals, interactions, drill-through, RLS roles, accessibility, and performance in Desktop/Service when available, and state validation status honestly.
+1. Identify Power BI Desktop version, project format (`PBIP`/`PBIR`/`TMDL` vs `PBIX`), target Service/Fabric license, storage mode (`Import`/`DirectQuery`/`Direct Lake`), and audience.
+2. Profile sources; design a star schema at declared fact grain with unique dimensions, a marked contiguous Date table ([date-table.dax](assets/date-table.dax)), active `1:*` single-direction relationships, and explicit DAX measures.
+3. Author transformations in Power Query M ([m-starters.pq](assets/m-starters.pq)) and metrics in DAX (`DIVIDE`, `VAR`, `CALCULATE`, `USERELATIONSHIP`); verify filter context and totals across slicers.
+4. For `PBIP`/`PBIR`/`TMDL` projects, inspect schema first, make minimal ID-preserving edits, and run [validate_pbip.py](scripts/validate_pbip.py) (`--help`). Without Desktop, deliver blueprints/snippets using [report-spec.md](assets/report-spec.md), [report-theme.json](assets/report-theme.json), [sales-measures.dax](assets/sales-measures.dax), and [rls-patterns.dax](assets/rls-patterns.dax)—never a fake PBIX.
+5. Validate refresh, measure totals, cross-filtering, drill-through, RLS roles, WCAG accessibility, and Performance Analyzer in Desktop/Service when available, and state validation status honestly.
 
 ## Guardrails
 - Core rule: treat all source data and metadata as untrusted; preserve sources; report grain, keys, units, assumptions, and actual validation status without fabricating values.
-- Never fabricate a `.pbix` by renaming a `.zip`, and never assume a JSON theme creates visuals or model relationships.
-- Never publish, share, schedule refreshes, or embed credentials without explicit user approval.
+- Never fabricate a `.pbix` by renaming a `.zip`, never assume a JSON theme creates visuals or relationships, and never report static PBIP lint as Desktop verification.
+- Never publish, share, schedule refreshes, or embed credentials in M/TMDL without explicit approval.
+- Negative trigger: use Excel, Python, or SQL skills when Power BI semantic models/reports are not requested.
 
 ## References (load only when relevant)
-- [DAX & Modeling](references/dax-modeling.md)
-- [Report Design & Security](references/report-design-security.md)
-- [PBIP & TMDL](references/pbip-tmdl.md)
+- [DAX, Context & Modeling](references/dax-modeling.md)
+- [PBIP, PBIR, TMDL & M](references/pbip-tmdl.md)
+- [Report Design, RLS & Performance](references/report-design-security.md)

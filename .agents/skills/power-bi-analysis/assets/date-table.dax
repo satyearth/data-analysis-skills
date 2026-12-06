@@ -1,0 +1,18 @@
+// Contiguous Calendar Date Dimension (DAX calculated table template)
+// Mark 'Date'[Date] as Date Table in Model view; relate 1:* single-direction to Fact[OrderDate].
+Date =
+VAR MinDate = DATE(2024, 1, 1)
+VAR MaxDate = DATE(2027, 12, 31)
+RETURN
+ADDCOLUMNS(
+    CALENDAR(MinDate, MaxDate),
+    "Year", YEAR([Date]),
+    "QuarterNo", QUARTER([Date]),
+    "Quarter", "Q" & FORMAT(QUARTER([Date]), "0") & " " & YEAR([Date]),
+    "MonthNo", MONTH([Date]),
+    "Month", FORMAT([Date], "MMM"),
+    "YearMonth", FORMAT([Date], "yyyy-MM"),
+    "YearMonthSort", YEAR([Date]) * 100 + MONTH([Date]),
+    "WeekStart", [Date] - WEEKDAY([Date], 2) + 1,
+    "IsWeekday", WEEKDAY([Date], 2) <= 5
+)

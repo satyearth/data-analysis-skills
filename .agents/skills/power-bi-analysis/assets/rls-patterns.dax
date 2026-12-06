@@ -1,0 +1,8 @@
+// Row-Level Security (RLS) DAX Role Templates (apply on Dimension / Security Bridge tables)
+
+// 1. Static Regional Role (on DimRegion)
+// 'DimRegion'[Region] = "North"
+
+// 2. Dynamic User Security Role (on DimUserAccess -> 1:* -> DimRegion -> 1:* -> FactSales)
+// Verify exact UPN casing in Power BI Service; test via Desktop "View as".
+// 'DimUserAccess'[UserEmail] = USERPRINCIPALNAME()

@@ -9,5 +9,17 @@
   ],
   "background": "#FFFFFF",
   "foreground": "#202C39",
-  "tableAccent": "#16697A"
+  "tableAccent": "#16697A",
+  "good": "#2E7D60",
+  "neutral": "#D97706",
+  "bad": "#C0392B",
+  "visualStyles": {
+    "*": {
+      "*": {
+        "title": [{ "fontFamily": "Segoe UI", "fontSize": 12, "fontColor": { "solid": { "color": "#202C39" } } }],
+        "background": [{ "color": { "solid": { "color": "#FFFFFF" } } }],
+        "border": [{ "show": true, "color": { "solid": { "color": "#E2E8F0" } }, "radius": 6 }]
+      }
+    }
+  }
 }
