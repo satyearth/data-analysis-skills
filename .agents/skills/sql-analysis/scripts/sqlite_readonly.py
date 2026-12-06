@@ -61,7 +61,10 @@ def query(path, sql, params=(), limit=1000, seconds=5, allowed_root=None):
             return sqlite3.SQLITE_OK
 
         db.set_authorizer(auth)
-        cur = db.execute(sql, params)
+        try:
+            cur = db.execute(sql, params)
+        except sqlite3.Warning as e:
+            raise sqlite3.ProgrammingError(str(e)) from e
         if not cur.description:
             raise ValueError('Expected tabular query')
         rows = cur.fetchmany(limit + 1)

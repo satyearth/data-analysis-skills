@@ -146,7 +146,10 @@ def _iter_sqlite(path: Path, sql: str, max_rows=DEFAULT_MAX_ROWS, seconds=30.0):
             return sqlite3.SQLITE_OK
 
         db.set_authorizer(auth)
-        cur = db.execute(sql)
+        try:
+            cur = db.execute(sql)
+        except sqlite3.Warning as e:
+            raise sqlite3.ProgrammingError(str(e)) from e
         if not cur.description:
             raise ValueError('SQLite query must return tabular rows')
         cols = [d[0] for d in cur.description]
