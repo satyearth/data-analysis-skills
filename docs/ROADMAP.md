@@ -14,14 +14,15 @@ This roadmap governs all post-audit phases. **Phase 0 is complete** with the cre
 
 ---
 
-## Phase 1 — Foundation, Spec Compliance & Critical Bug Fixes
+## Phase 1 — Foundation, Spec Compliance & Critical Bug Fixes *(Complete; LICENSE pending approval)*
 - **Scope**: Fix observed bugs, establish open-source & Agent Skills spec metadata, deduplicate `SKILL.md` guardrails, and harden existing scripts without breaking CLI compatibility.
 - **Deliverables**:
   - Fix `tests/test_suite.py` (`db.close()` in `test_sql`) so all non-optional tests pass on Windows & Linux.
-  - Add root `LICENSE` (MIT) and minimal `pyproject.toml` (metadata/ruff/unittest config, zero mandatory runtime deps).
-  - Add `license` and `compatibility` fields to all 5 `SKILL.md` files; deduplicate repeated `## Guardrails` while retaining tool-specific safety bullets; link `scripts/` and `assets/` explicitly.
-  - Harden existing scripts (`profile_csv.py`: max `--limit` cap, `csv.field_size_limit`, delimiter/encoding options, `--deep` flag; `sqlite_readonly.py`: block `zeroblob`/`randomblob`, validate `--params` JSON type; `sales_workbook.py`: `csv.field_size_limit` & header formula-injection guard).
-  - Add `tests/test_manifests.py` (YAML parsing, spec limits, all relative links across `references/`, `scripts/`, `assets/`, `SKILL.md` line/token budget assertions).
+  - Document recommended open-source license (MIT vs Apache-2.0) without finalizing `LICENSE` until approved; add minimal `pyproject.toml` (metadata/ruff/unittest config, zero mandatory runtime deps).
+  - Add `compatibility` fields to all 5 `SKILL.md` files (with `license` deferred pending approval); deduplicate repeated `## Guardrails` while preserving standalone skill portability; link `scripts/` and `assets/` explicitly.
+  - Upgrade `install.py` with `--scope project|user`, `--host`, `--dry-run`, `--update`, `--verify`, `--uninstall`, and `--with-agents-md`.
+  - Harden existing scripts (`profile_csv.py`: max `--limit` cap, `csv.field_size_limit`, delimiter/encoding options, bounded hashing; `sqlite_readonly.py`: block `zeroblob`/`randomblob`/`fts5`, validate `--params` type, optional `--allowed-root`; `sales_workbook.py`: `csv.field_size_limit` & header formula-injection guard; `sales_summary.py`: `csv.field_size_limit` & row limit).
+  - Add `.github/workflows/ci.yml`, `tests/test_manifests.py`, `tests/test_security.py`, and `tests/test_installer.py`.
 - **Acceptance Criteria**:
   - `python -m unittest discover -s tests -v` exits `0` on **both** Windows and Linux with **0 errors and 0 failures**.
   - `SKILL.md` total character/line footprint shrinks relative to `v0.1.0` while passing all spec checks.
