@@ -1,14 +1,19 @@
 """Summarize signed sales CSV rows using exact Decimal arithmetic."""
 import argparse
 import csv
+import hashlib
 import json
 from collections import defaultdict
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-MAX_ROWS = 1_000_000
+MAX_ROWS = 2_000_000
 MAX_FIELD_SIZE = 1_048_576
+
+
+def _id_digest(order_id: str) -> bytes:
+    return hashlib.blake2b(order_id.encode('utf-8'), digest_size=12).digest()
 
 
 def summarize(path, max_rows=MAX_ROWS):
@@ -45,11 +50,12 @@ def summarize(path, max_rows=MAX_ROWS):
                 count += 1
                 revenue += rev
                 cost += c
-                orders.add(row['order_id'])
+                oid = _id_digest(row['order_id'])
+                orders.add(oid)
                 group = totals[row['region']]
                 group[0] += rev
                 group[1] += c
-                group[2].add(row['order_id'])
+                group[2].add(oid)
     finally:
         csv.field_size_limit(prev_limit)
 
