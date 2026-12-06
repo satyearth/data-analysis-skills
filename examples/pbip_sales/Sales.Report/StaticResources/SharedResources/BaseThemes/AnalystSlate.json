@@ -1,0 +1,13 @@
+{
+  "name": "Analyst Slate",
+  "dataColors": [
+    "#16697A",
+    "#D97706",
+    "#455A64",
+    "#7357A4",
+    "#2E7D60"
+  ],
+  "background": "#FFFFFF",
+  "foreground": "#202C39",
+  "tableAccent": "#16697A"
+}

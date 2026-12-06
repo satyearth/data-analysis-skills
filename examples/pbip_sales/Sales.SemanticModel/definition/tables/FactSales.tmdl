@@ -1,0 +1,40 @@
+table FactSales
+
+	measure 'Net Revenue' = SUM(FactSales[Revenue])
+		formatString: #,##0.00
+
+	measure Orders = DISTINCTCOUNT(FactSales[OrderID])
+		formatString: #,##0
+
+	measure 'Total Cost' = SUM(FactSales[Cost])
+		formatString: #,##0.00
+
+	measure 'Gross Profit' = [Net Revenue] - [Total Cost]
+		formatString: #,##0.00
+
+	measure 'Gross Margin' = DIVIDE([Gross Profit], [Net Revenue])
+		formatString: 0.0%
+
+	measure 'Revenue PY' = CALCULATE([Net Revenue], DATEADD('Date'[Date], -1, YEAR))
+		formatString: #,##0.00
+
+	measure 'Revenue YoY' = DIVIDE([Net Revenue] - [Revenue PY], [Revenue PY])
+		formatString: 0.0%
+
+	column OrderID
+		dataType: string
+
+	column OrderDate
+		dataType: dateTime
+
+	column Region
+		dataType: string
+
+	column Product
+		dataType: string
+
+	column Revenue
+		dataType: decimal
+
+	column Cost
+		dataType: decimal

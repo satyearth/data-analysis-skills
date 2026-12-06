@@ -1,0 +1,4 @@
+role NorthOnly
+	modelPermission: read
+
+	tablePermission DimRegion = 'DimRegion'[Region] == "North"

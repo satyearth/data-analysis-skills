@@ -1,0 +1,5 @@
+table DimRegion
+
+	column Region
+		dataType: string
+		isKey

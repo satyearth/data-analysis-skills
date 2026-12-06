@@ -1,0 +1,7 @@
+relationship FactSales_Date
+	fromColumn: FactSales.OrderDate
+	toColumn: Date.Date
+
+relationship FactSales_Region
+	fromColumn: FactSales.Region
+	toColumn: DimRegion.Region
