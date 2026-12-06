@@ -1,6 +1,7 @@
 ---
 name: excel-analysis
 description: Create, inspect, clean and validate Excel workbooks, spreadsheets, formulas, pivot tables, Power Query, Power Pivot, charts and interactive Excel dashboards. Use when Excel or XLSX is the requested input or output.
+license: MIT
 compatibility: Python 3.10+; optional XlsxWriter/openpyxl for scripted XLSX; Excel Desktop required for native recalculation, pivots, and Power Query refresh.
 metadata:
   version: "0.1.0"

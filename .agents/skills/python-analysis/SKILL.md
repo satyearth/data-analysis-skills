@@ -1,6 +1,7 @@
 ---
 name: python-analysis
 description: Perform reproducible Python data analysis, pandas, NumPy, Polars, DuckDB, SciPy, statistics, EDA, Jupyter notebooks, visualizations, forecasting, data pipelines and reports. Use for Python scripts and IPYNB data tasks.
+license: MIT
 compatibility: Python 3.10+ stdlib for core scripts; optional pandas, Polars, DuckDB, SciPy, statsmodels, scikit-learn, matplotlib, openpyxl/XlsxWriter.
 metadata:
   version: "0.1.0"

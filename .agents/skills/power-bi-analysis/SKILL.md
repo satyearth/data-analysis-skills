@@ -1,6 +1,7 @@
 ---
 name: power-bi-analysis
 description: Design, develop, review and validate Power BI reports, DAX measures, Power Query M, star schemas, PBIP, PBIR, TMDL, semantic models, RLS and report performance. Use for Power BI and DAX tasks.
+license: MIT
 compatibility: Platform-independent for DAX, M, and PBIP/PBIR/TMDL text design; Power BI Desktop (Windows) required for PBIX rendering, refresh, and RLS testing.
 metadata:
   version: "0.1.0"

@@ -46,10 +46,8 @@ For SQLite see [examples/sales.sql](examples/sales.sql) and `test_sql` in [tests
 ## Scope
 Skills instruct an agent to perform tasks; they do not guarantee correctness or confer application, database, or network access. The bundled scripts provide bounded CSV profiling, a sample sales summary, a sample XLSX report, and read-only local SQLite queries—they are not universal ETL/BI engines. Native Excel pivots, VBA, Power Query refresh, Power BI rendering, and host activation require verification in the relevant applications. No GitHub or PyPI publication has been performed.
 
-## Licensing (Pending Approval)
-No `LICENSE` file has been finalized yet pending maintainer approval.
-- **Recommended license: MIT License** — maximizes compatibility with Agent Skills ecosystems, Codex/Antigravity plugins, commercial and open-source analytics workflows, and downstream remixing with minimal friction.
-- **Alternative: Apache-2.0** — preferred if explicit patent-grant and `NOTICE` protections are desired for enterprise contributors.
+## License
+Licensed under the [MIT License](LICENSE).
 
 ## Standards and documentation
 - https://agentskills.io/specification
