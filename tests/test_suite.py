@@ -1,6 +1,13 @@
-import csv, importlib.util, json, re, sqlite3, tempfile, unittest
-from pathlib import Path
+import csv
+import importlib.util
+import json
+import re
+import sqlite3
+import tempfile
+import unittest
 from decimal import Decimal
+from pathlib import Path
+
 ROOT=Path(__file__).resolve().parents[1]; SKILLS=ROOT/'.agents'/'skills'; SAMPLE=ROOT/'examples/sales.csv'
 def load(name,path):
     spec=importlib.util.spec_from_file_location(name,path); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
@@ -9,7 +16,7 @@ class Tests(unittest.TestCase):
     def test_manifests(self):
         dirs=list(SKILLS.iterdir()); self.assertEqual(len(dirs),5)
         for d in dirs:
-            t=(d/'SKILL.md').read_text(encoding='utf-8'); front=t.split('---',2)[1]; self.assertIn('name: '+d.name+'\n',front); desc=re.search(r'^description: (.+)$',front,re.M).group(1); self.assertTrue(1<=len(desc)<=1024); self.assertRegex(d.name,r'^[a-z0-9]+(?:-[a-z0-9]+)*$'); self.assertLessEqual(len(t.splitlines()),500)
+            t=(d/'SKILL.md').read_text(encoding='utf-8'); front=t.split('---',2)[1]; self.assertIn('name: '+d.name+'\n',front); desc=re.search(r'^description: (.+)$',front,re.MULTILINE).group(1); self.assertTrue(1<=len(desc)<=1024); self.assertRegex(d.name,r'^[a-z0-9]+(?:-[a-z0-9]+)*$'); self.assertLessEqual(len(t.splitlines()),500)
             for p in re.findall(r'\]\((references/[^)]+)\)',t): self.assertTrue((d/p).is_file(),p)
     def test_profile(self):
         p=profile.profile(SAMPLE); self.assertEqual(p['rows_profiled'],5); self.assertFalse(p['truncated']); self.assertEqual(p['duplicate_rows_in_sample'],0)
@@ -28,10 +35,14 @@ class Tests(unittest.TestCase):
     def test_sql(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/'sales.db'
-            with sqlite3.connect(p) as db:
-                db.execute('CREATE TABLE sales(order_id TEXT, region TEXT, revenue_cents INT, cost_cents INT)')
-                with SAMPLE.open() as f:
-                    db.executemany('INSERT INTO sales VALUES (?,?,?,?)',[(r['order_id'],r['region'],int(Decimal(r['revenue'])*100),int(Decimal(r['cost'])*100)) for r in csv.DictReader(f)])
+            db = sqlite3.connect(p)
+            try:
+                with db:
+                    db.execute('CREATE TABLE sales(order_id TEXT, region TEXT, revenue_cents INT, cost_cents INT)')
+                    with SAMPLE.open(encoding='utf-8') as f:
+                        db.executemany('INSERT INTO sales VALUES (?,?,?,?)',[(r['order_id'],r['region'],int(Decimal(r['revenue'])*100),int(Decimal(r['cost'])*100)) for r in csv.DictReader(f)])
+            finally:
+                db.close()
             result=query.query(p,(ROOT/'examples/sales.sql').read_text(encoding='utf-8')); self.assertEqual(sum(r[1] for r in result['rows']),43000); self.assertEqual(sum(r[2] for r in result['rows']),17200); self.assertTrue(query.query(p,'SELECT * FROM sales',limit=1)['truncated']); self.assertEqual(query.query(p,'SELECT count(*) FROM sales WHERE region=?',['North'])['rows'],[(2,)])
             for sql in ['DELETE FROM sales','ATTACH DATABASE ":memory:" AS x','PRAGMA query_only=OFF',"SELECT load_extension('x')"]:
                 with self.assertRaises(sqlite3.Error): query.query(p,sql)
