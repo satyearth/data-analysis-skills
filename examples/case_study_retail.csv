@@ -1,0 +1,7 @@
+order_id,order_date,customer_id,region,category,units,unit_price,discount,cost
+R001,2026-01-05,00101,North,Hardware,2,100.00,10.00,110.00
+R002,2026-01-12,00102,South,Software,1,200.00,0.00,40.00
+R003,2026-01-18,00101,North,Software,3,50.00,15.00,30.00
+R004,2026-02-04,00103,East,Hardware,1,0.00,0.00,0.00
+R005,2026-02-11,00102,South,Software,-1,200.00,0.00,-40.00
+R006,2026-02-20,00104,North,Hardware,4,75.00,0.00,180.00

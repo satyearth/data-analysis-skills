@@ -1,0 +1,26 @@
+{
+  "dataset": "examples/case_study_retail.csv",
+  "grain": "1 row = 1 order line (net_revenue = units * unit_price - discount; R005 is a full software return)",
+  "expected": {
+    "rows": 6,
+    "distinct_orders": 6,
+    "distinct_customers": 4,
+    "leading_zero_customer_ids": 6,
+    "overall": {
+      "net_revenue": "625.00",
+      "total_cost": "320.00",
+      "gross_profit": "305.00",
+      "gross_margin": "0.488"
+    },
+    "by_region": {
+      "East": {"net_revenue": "0.00", "gross_profit": "0.00", "gross_margin": null},
+      "North": {"net_revenue": "625.00", "gross_profit": "305.00", "gross_margin": "0.488"},
+      "South": {"net_revenue": "0.00", "gross_profit": "0.00", "gross_margin": null}
+    },
+    "cohort_jan_2026_retention_feb": {
+      "jan_cohort_customers": ["00101", "00102"],
+      "feb_retained_customers": ["00102"],
+      "m1_retention_rate": "0.5"
+    }
+  }
+}
