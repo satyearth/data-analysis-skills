@@ -1,7 +1,7 @@
 # Release Notes — v1.0.0-rc.1 (Release Candidate)
 
 **Release Version:** `v1.0.0-rc.1` (PEP 440 `1.0.0rc1`)  
-**Status:** **Release Candidate** (retains release-candidate versioning pending live Codex/Antigravity session evaluations, interactive Power BI Desktop GUI validation, and remote Linux CI execution)  
+**Status:** **Release Candidate** (retains release-candidate versioning pending live Codex/Antigravity session evaluations and interactive Power BI Desktop GUI validation)  
 **License:** MIT ([LICENSE](../LICENSE))
 
 ## Highlights
@@ -31,7 +31,7 @@ python install.py --scope user --host antigravity
 ```
 
 ## Known Limitations & Release-Candidate Caveats
+- **Compatibility**: Core skills and stdlib scripts support `Python >=3.10` (verified locally across `3.10–3.14` and on GitHub Actions `ubuntu-latest` & `windows-latest` `3.10`/`3.13`, run `47708909597`); external `skills-ref` requires `Python >=3.11`.
 - **Power BI Desktop GUI**: Interactive refresh, visual rendering, and *View as* RLS roles are **not automated** and remain unverified in Power BI Desktop GUI.
 - **Excel Desktop Interactive UI**: Interactive Solver, slicer UI clicks, and VBA/Office Scripts remain instruction/template-only and untested in interactive Excel UI (PivotTable and Power Query M refresh passed via COM).
 - **Live Agent Evaluations**: Fresh-session multi-turn Codex & Antigravity evaluations (`docs/EVALUATION.md`) remain `Not Run` (`codex` CLI and WSL distro unavailable locally).
-- **Remote Linux CI**: `.github/workflows/ci.yml` validated locally via `PyYAML`; no authorized GitHub remote or `gh` CLI is configured locally.

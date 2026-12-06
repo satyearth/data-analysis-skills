@@ -54,9 +54,9 @@ Existing unrelated user skills are never overwritten or deleted; symlinked targe
   ```
 
 ## Compatibility, Security & Known Limitations
-- **Cross-Platform**: Validated on Windows 11 (`Python 3.14.10`) across pure Python stdlib and optional `XlsxWriter`, `openpyxl`, `duckdb`, `polars`, `pandas`, `numpy`, and `scipy`; GitHub Actions CI covers `ubuntu-latest` & `windows-latest` (`3.10`, `3.13`).
+- **Cross-Platform**: Verified across Python `3.10`–`3.14` on Windows 11 (`47/47` tests in `.venv`) and GitHub Actions CI on `ubuntu-latest` & `windows-latest` (`3.10`, `3.13`). Core scripts support `Python >=3.10`; the external `skills-ref` validator requires `Python >=3.11`.
 - **Security**: Treats data/comments/formulas/metadata/notebooks as untrusted; prevents formula injection, SQL mutations/`zeroblob` DoS, DuckDB remote URLs/`..` traversal, XML DTD/XXE, zip-ratio bombs, zip path traversal, symlinks, and accidental overwrites.
-- **Release-Candidate Caveats**: Generated Excel workbooks (formulas, chart, leading-zero strings), native Excel PivotTable refresh, and native Excel Power Query M refresh are verified in Microsoft Excel Desktop (`EXCEL.EXE` COM), whereas Power BI Desktop GUI rendering/RLS, live fresh-session Codex/Antigravity `E01`–`E11` evaluations, and remote GitHub Actions CI runs remain **Not Run** (`v1.0.0-rc.1` retained). See [docs/VALIDATION.md](docs/VALIDATION.md), [docs/EVALUATION.md](docs/EVALUATION.md), and [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md).
+- **Release-Candidate Caveats**: Generated Excel workbooks (formulas, chart, leading-zero strings), native Excel PivotTable refresh, and native Excel Power Query M refresh are verified in Microsoft Excel Desktop (`EXCEL.EXE` COM), and all 4 GitHub Actions CI jobs pass (`47708909597`). Power BI Desktop GUI rendering/RLS and live fresh-session Codex/Antigravity `E01`–`E11` evaluations remain **Not Run** (`v1.0.0-rc.1` retained). See [docs/VALIDATION.md](docs/VALIDATION.md), [docs/EVALUATION.md](docs/EVALUATION.md), and [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md).
 
 ## License & Documentation
 Licensed under the [MIT License](LICENSE).

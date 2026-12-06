@@ -1,7 +1,7 @@
 # Project Progress Tracker
 
 **Current Phase:** Final Verification, Performance Optimization, Security Hardening & Release Readiness *(Complete)*  
-**Release Status:** **RELEASE CANDIDATE (`v1.0.0-rc.1`)** — all 47 automated tests, `skills-ref`, Ruff (standard & extended dead-code checks), `pip-audit`, real DuckDB/Polars/Pandas/NumPy/SciPy runtime verification, native Excel Desktop COM verification, sample PBIP validation, full 1M-row streaming/SQLite-spill benchmarks, pre-publication security/link hygiene pass, and reproducible archive checks pass; Power BI Desktop GUI & live Codex/Antigravity evaluations remain unverified.  
+**Release Status:** **RELEASE CANDIDATE (`v1.0.0-rc.1`)** — all 47 automated tests (verified across Python `3.10`–`3.14` locally and all 4 GitHub Actions `ubuntu-latest`/`windows-latest` CI matrix jobs), `skills-ref`, Ruff, `pip-audit`, real DuckDB/Polars/Pandas/NumPy/SciPy runtime tests, native Excel Desktop COM (formulas, chart, PivotTable, Power Query M), sample PBIP validation, 1M-row streaming benchmarks, and reproducible archive checks pass; Power BI Desktop GUI & live Codex/Antigravity evaluations remain unverified.  
 **Last Updated:** 2026-12-07
 
 ---
@@ -31,8 +31,8 @@
 - [x] `ruff check .` (plus extended unused-code checks), `47/47` `unittest` cases (`.venv`), `5/5` `agentskills validate`, and `pip-audit` pass
 - [x] Pre-publication hygiene & security scan completed: dead code removed, portable links verified across all `.md` files, `__pycache__` cleared, deterministic `dist/` ZIP rebuilt & verified
 - [x] Consistent `v1.0.0-rc.1` version across manifests, `pyproject.toml`, `README.md`, `CHANGELOG.md`, `RELEASE_NOTES.md`, and deterministic `dist/` ZIP + `SHA256SUMS.txt`
+- [x] Pushed `main` to `https://github.com/satyearth/data-analysis-skills.git`, fixed Python `3.10` `sqlite3.Warning` CI failure (`b65dcb6`), verified local Python `3.10–3.14`, and confirmed all 4 GitHub Actions CI jobs pass (run `47708909597`)
 
 ## Remaining Manual Gates Blocking Full `v1.0.0` Production Certification
 - Interactive Power BI Desktop GUI refresh, visual rendering, DAX slice totals, and *View as* RLS role tests (`PBIDesktopStore.exe` lacks headless CLI verification).
 - Live fresh-session multi-turn Codex & Antigravity prompt evaluations (`docs/EVALUATION.md` `E01`–`E11`; `codex` CLI / WSL distro unavailable locally).
-- Remote GitHub Actions CI run across `ubuntu-latest` and `windows-latest` (no authorized GitHub remote configured).
