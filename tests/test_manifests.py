@@ -91,12 +91,15 @@ class ManifestSpecTests(unittest.TestCase):
             text = (SKILLS_DIR / name / 'SKILL.md').read_text(encoding='utf-8')
             self.assertNotIn(legacy_boilerplate, text)
 
-    def test_data_analysis_references_respect_line_budget(self):
-        refs = list((SKILLS_DIR / 'data-analysis' / 'references').glob('*.md'))
-        self.assertGreaterEqual(len(refs), 7)
-        for ref in refs:
-            lines = ref.read_text(encoding='utf-8').splitlines()
-            self.assertLessEqual(len(lines), 150, f'{ref.name} exceeds 150-line progressive disclosure limit')
+    def test_all_references_respect_line_budget(self):
+        for skill_dir in SKILLS_DIR.iterdir():
+            if not skill_dir.is_dir():
+                continue
+            refs = list((skill_dir / 'references').glob('*.md'))
+            self.assertGreaterEqual(len(refs), 2, f'{skill_dir.name} missing references')
+            for ref in refs:
+                lines = ref.read_text(encoding='utf-8').splitlines()
+                self.assertLessEqual(len(lines), 150, f'{skill_dir.name}/{ref.name} exceeds 150-line progressive disclosure limit')
 
 
 if __name__ == '__main__':
