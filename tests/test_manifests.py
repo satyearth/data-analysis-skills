@@ -55,6 +55,7 @@ class ManifestSpecTests(unittest.TestCase):
 
             fm, body = _parse_frontmatter(text)
             self.assertTrue(set(fm).issubset(ALLOWED_FRONTMATTER_KEYS), f'Unexpected frontmatter keys in {skill_dir.name}: {set(fm)}')
+            self.assertEqual(fm.get('license'), 'MIT', f'{skill_dir.name} must declare license: MIT')
             name = fm.get('name', '')
             self.assertEqual(name, skill_dir.name)
             self.assertTrue(1 <= len(name) <= 64)
@@ -89,6 +90,13 @@ class ManifestSpecTests(unittest.TestCase):
         for name in ('excel-analysis', 'power-bi-analysis', 'python-analysis', 'sql-analysis'):
             text = (SKILLS_DIR / name / 'SKILL.md').read_text(encoding='utf-8')
             self.assertNotIn(legacy_boilerplate, text)
+
+    def test_data_analysis_references_respect_line_budget(self):
+        refs = list((SKILLS_DIR / 'data-analysis' / 'references').glob('*.md'))
+        self.assertGreaterEqual(len(refs), 7)
+        for ref in refs:
+            lines = ref.read_text(encoding='utf-8').splitlines()
+            self.assertLessEqual(len(lines), 150, f'{ref.name} exceeds 150-line progressive disclosure limit')
 
 
 if __name__ == '__main__':
