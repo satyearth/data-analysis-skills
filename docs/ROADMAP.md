@@ -34,7 +34,7 @@ This roadmap governs all post-audit phases. **Phase 0 is complete** with the cre
 
 ---
 
-## Phase 2 — Cross-Tool Core & Shared Local Utilities
+## Phase 2 — Cross-Tool Core & Shared Local Utilities *(Complete)*
 - **Scope**: Build the shared local-first analytical toolkit (stdlib-first) and expand `data-analysis` references from beginner to advanced.
 - **Deliverables**:
   - `data-analysis/scripts/reconcile.py` (compare row counts, key uniqueness, signed `Decimal` totals, and null counts across CSV/JSON/SQLite/optional XLSX).

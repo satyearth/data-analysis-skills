@@ -1,7 +1,7 @@
 # Project Progress Tracker
 
-**Current Phase:** Phase 1 — Foundation, Spec Compliance & Critical Bug Fixes *(Complete)*  
-**Next Phase:** Phase 2 — Cross-Tool Core & Shared Local Utilities *(Awaiting Authorization)*  
+**Current Phase:** Phase 2 — Cross-Tool Core & Shared Local Utilities *(Complete)*  
+**Next Phase:** Phase 3 — Excel & Power BI Skills Expansion *(Awaiting Authorization)*  
 **Last Updated:** 2026-12-07
 
 ---
@@ -11,28 +11,25 @@
 | Phase | Title | Status | Notes |
 |---|---|---|---|
 | **Phase 0** | Audit & Planning | **Done** | Inspected all 42 files; ran baseline tests/CLIs; created `AGENTS.md`, `.gitignore`, `AUDIT.md`, `BLUEPRINT.md`, `ROADMAP.md`, `PROGRESS.md`; initialized Git. |
-| **Phase 1** | Foundation, Spec Compliance & Critical Fixes | **Done** | Fixed `test_sql` Windows handle leak; hardened all 4 scripts; upgraded `install.py`; deduplicated `SKILL.md` guardrails + added `compatibility`; added `pyproject.toml`, CI workflow, `test_manifests.py`, `test_security.py`, `test_installer.py`; ran `unittest` (21/21 pass in `.venv`), `ruff`, and `pip-audit`. License documented (MIT recommended), pending approval before creating `LICENSE`. |
-| **Phase 2** | Cross-Tool Core & Shared Local Utilities | Pending | Build `reconcile.py`, `--deep` bounded profiler, expanded `data-analysis` references & `examples/`. |
+| **Phase 1** | Foundation, Spec Compliance & Critical Fixes | **Done** | Fixed `test_sql` Windows handle leak; hardened all 4 scripts; upgraded `install.py`; deduplicated `SKILL.md` guardrails + added `compatibility`; added CI, `pyproject.toml`, and Phase 1 test suites. |
+| **Phase 2** | Cross-Tool Core & Shared Local Utilities | **Done** | Finalized MIT `LICENSE` + `license: MIT` manifests; built `reconcile.py` (CSV/JSON/SQLite/XLSX); added `profile_csv.py --deep`; expanded `data-analysis/references/*` (all <=150 lines) + edge-case `examples/`; validated 5/5 skills with `skills-ref 0.1.1` (`agentskills validate`), `ruff`, `pip-audit`, and 26/26 `unittest` cases. |
 | **Phase 3** | Excel & Power BI Skills Expansion | Pending | Build `inspect_workbook.py`, `validate_pbip.py`, expanded references & Power BI/Excel assets. |
 | **Phase 4** | Python & SQL Skills Expansion | Pending | Build `inspect_notebook.py`, `lint_sql.py`, optional `duckdb_query.py`, `dialects.md`, `statistics-ml.md`. |
-| **Phase 5** | Comprehensive Testing, Security & CI | Pending | Expand adversarial tests, optional `skills-ref` CI step, `EVALUATION.md` updates. |
+| **Phase 5** | Comprehensive Testing, Security & CI | Pending | Expand adversarial tests, add `skills-ref` CI step, `EVALUATION.md` updates. |
 | **Phase 6** | Packaging, Installer & Release Readiness | Pending | Final documentation polish & release checks (no publish/deploy without approval). |
 
 ---
 
-## Phase 1 Completion Checklist
+## Phase 2 Completion Checklist
 
-- [x] Fix Windows SQLite connection cleanup in `tests/test_suite.py`
-- [x] Verify all 12 baseline tests + 9 new Phase 1 tests pass (`21 passed, 0 failed, 0 skipped` in `.venv` with `XlsxWriter 3.3.5`)
-- [x] Validate all 5 `SKILL.md` manifests against official Agent Skills spec (`tests/test_manifests.py` + `PyYAML`)
-- [x] Eliminate verbatim `## Guardrails` duplication while keeping each skill standalone-portable
-- [x] Harden `profile_csv.py`, `sqlite_readonly.py`, `sales_workbook.py`, and `sales_summary.py`
-- [x] Upgrade `install.py` with `--scope`, `--host`, `--dry-run`, `--update`, `--verify`, `--uninstall`, `--with-agents-md`
-- [x] Add `.github/workflows/ci.yml` and `pyproject.toml`
-- [x] Run `ruff check .` and `pip-audit -r requirements-optional.txt` (0 vulnerabilities found)
-- [x] Document recommended open-source license (`MIT License` recommended, `Apache-2.0` alternative) without finalizing `LICENSE`
-- [x] Update `README.md`, `docs/VALIDATION.md`, `docs/ROADMAP.md`, and `docs/PROGRESS.md`
+- [x] Finalize MIT `LICENSE`, update `pyproject.toml`, `README.md`, and all 5 `SKILL.md` manifests (`license: MIT`)
+- [x] Enhance `profile_csv.py` with bounded `--deep` mode (type inference, leading-zero IDs, sentinels, quantiles/IQR/Tukey outliers, date bounds, unique-key candidate)
+- [x] Build `reconcile.py` for local cross-tool reconciliation across CSV, JSON, SQLite (read-only authorizer), and optional XLSX
+- [x] Expand all 7 `data-analysis/references/*.md` files (Beginner -> Intermediate -> Advanced, all `<= 150` lines) and add `examples/orders_edge_cases.csv` & `examples/customers_dim.csv`
+- [x] Add `tests/test_tools.py` (including 50k-row `< 2s` benchmark) and license/line-budget checks in `tests/test_manifests.py`
+- [x] Run official `skills-ref` (`agentskills validate` -> 5/5 valid), `ruff check .`, `pip-audit`, and `unittest` (`26/26` passed in `.venv`)
+- [x] Update `docs/VALIDATION.md`, `docs/ROADMAP.md`, and `docs/PROGRESS.md`
 
-## Known Environment Notes & Pending Approvals
-- **License Approval Pending**: `LICENSE` file and `SKILL.md` `license:` frontmatter are intentionally left unfinalized pending maintainer approval of **MIT** (recommended) vs **Apache-2.0**.
-- **Unrun External Checks**: External `skills-ref` CLI binary is not installed locally; GitHub Actions Linux/Windows CI workflow has not yet been triggered remotely; native Excel/Power BI Desktop and live host agent evaluations (`docs/EVALUATION.md`) remain unrun.
+## Known Environment Notes
+- Base Python (`python`) skips the 2 optional `XlsxWriter` tests when run outside `.venv`, while `.venv` (`XlsxWriter 3.3.5`, `openpyxl`, `PyYAML`, `skills-ref 0.1.1`) passes all 26/26 tests.
+- Remote GitHub Actions CI run, native Excel/Power BI Desktop verification, and live Codex/Antigravity evaluations (`docs/EVALUATION.md`) remain unrun.
