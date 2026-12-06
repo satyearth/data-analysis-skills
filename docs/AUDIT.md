@@ -116,3 +116,9 @@ Current `references/` files total only ~10 KB across all 5 skills. While token-f
 | SQL static lint & read-only SQLite (`lint_sql.py`, `sqlite_readonly.py`) | **Implemented & Runtime-Verified** | Executed locally on SQLite (`mode=ro`, authorizer, `zeroblob` block); 7-dialect SQL matrix statically documented |
 | Remote DB dialects (PostgreSQL, T-SQL, MySQL, BigQuery, Snowflake) | **Dialect Examples & Static Lint Only** | Covered in `references/dialects.md` and `lint_sql.py`; not executed against live remote database servers |
 | Agent Skills Spec & Host Discovery | **Spec Validated / Partial Host** | `5/5` pass `skills-ref 0.1.1`; Antigravity workspace discovery observed; live Codex/Antigravity `E01–E11` sessions Not Run |
+
+## 8. Pre-Publication Cleanup & Hygiene Audit (`v1.0.0-rc.1`)
+- **Secrets & PII scan**: Zero API keys, private keys, or credentials found in tracked files, `dist/`, or Git diffs. Caught and removed two leaked local `file:///c:/Users/...` paths in `docs/VALIDATION.md` and `docs/RELEASE_NOTES.md`, replacing them with portable relative links (`../examples/pbip_sales`). Note: Git commit author metadata retains local commit author identity (Git history was preserved untouched without rewriting).
+- **Dead code & lint hygiene**: Removed unused `LEADING_WILDCARD_RE` (`lint_sql.py`), unused `archive_meta` param (`inspect_workbook.py`), unused `SAMPLE` (`test_runtime_analytics.py`), dead `tracemalloc` benchmark helpers (`tests/benchmark.py`), and prefixed unused SQLite authorizer parameters (`_a`, `_c`, `_d`).
+- **Exclusions & caches**: Aligned `package_release.py` exclusions with `.gitignore` (`env/`, `htmlcov/`, `*.egg-info`, `.DS_Store`, `Thumbs.db`, `desktop.ini`, `.coverage`) and purged 7 `__pycache__` directories.
+- **Link & portability regression guard**: Added `test_all_repo_markdown_links_and_portability` (`tests/test_manifests.py`) checking every `.md` file for broken links, `file://` URIs, or local user paths.

@@ -9,8 +9,9 @@
 - **Local-First & Zero Mandatory Paid APIs**: All core scripts run on Python 3.10+ stdlib; optional `XlsxWriter`, `openpyxl`, `duckdb`, `polars`, `pandas`, `numpy`, and `scipy` are runtime-verified in `.venv` and degrade gracefully when absent.
 - **Full 1M-Row Streaming & Spill Support**: `profile_csv.py --full --deep` and `reconcile.py` stream rows and spill high-cardinality hash sets sequentially to temporary SQLite (`~67–68 MiB` OS peak RSS at `1,000,000` rows).
 - **Native Excel Desktop Verified**: Generated `sales_workbook.py` and `csv_to_workbook.py --chart` outputs, native PivotTable creation/refresh (`North 250 / South 180 / East 0 / Total 430`), and native Power Query M (`Csv.Document` + `en-US` typed transform) refresh all verified in `EXCEL.EXE` COM.
-- **Sample PBIP Project Included**: [examples/pbip_sales](file:///c:/Users/Satya/Skills-Dataanalysis/examples/pbip_sales) validated cleanly with `validate_pbip.py`.
+- **Pre-Publication Hygiene Verified**: All 47 automated tests (including repo-wide markdown link & portability checks), `ruff` extended dead-code checks, `agentskills validate` (`5/5`), `pip-audit`, and secret/PII scans pass with zero leaked local paths or caches.
 - **Security-Hardened**: Bounded CSV/ZIP/SQL/JSON inputs, XXE/DTD rejection, zip-ratio bomb & traversal defenses, formula-injection protection, read-only SQLite + DuckDB guards, non-executing `.ipynb` auditing, and symlink-safe atomic rollback installation.
+- **Sample PBIP Project Included**: [examples/pbip_sales](../examples/pbip_sales) validated cleanly with `validate_pbip.py`.
 
 ## Installation
 From an extracted `data-analysis-agent-skills-v1.0.0-rc.1` directory:

@@ -1,7 +1,7 @@
 # Project Progress Tracker
 
 **Current Phase:** Final Verification, Performance Optimization, Security Hardening & Release Readiness *(Complete)*  
-**Release Status:** **RELEASE CANDIDATE (`v1.0.0-rc.1`)** — all 46 automated tests, `skills-ref`, Ruff, `pip-audit`, real DuckDB/Polars/Pandas/NumPy/SciPy runtime verification, native Excel Desktop COM verification, sample PBIP validation, full 1M-row streaming/SQLite-spill benchmarks, and reproducible archive checks pass; Power BI Desktop GUI & live Codex/Antigravity evaluations remain unverified.  
+**Release Status:** **RELEASE CANDIDATE (`v1.0.0-rc.1`)** — all 47 automated tests, `skills-ref`, Ruff (standard & extended dead-code checks), `pip-audit`, real DuckDB/Polars/Pandas/NumPy/SciPy runtime verification, native Excel Desktop COM verification, sample PBIP validation, full 1M-row streaming/SQLite-spill benchmarks, pre-publication security/link hygiene pass, and reproducible archive checks pass; Power BI Desktop GUI & live Codex/Antigravity evaluations remain unverified.  
 **Last Updated:** 2026-12-07
 
 ---
@@ -28,7 +28,8 @@
 - [x] Representative PBIP project (`examples/pbip_sales/`) created and strictly validated via `validate_pbip.py`
 - [x] Full `1,000,000`-row `profile_csv.py --full --deep`, `sales_summary.py`, and `reconcile.py` benchmarked (`docs/BENCHMARKS.md`)
 - [x] Security review completed: zip-ratio bomb guard, PBIP symlink rejection, DuckDB remote-URI/`..` lockdown, SQL file size limits, `pip-audit --local` (`0` vulnerabilities)
-- [x] `ruff check .`, `46/46` `unittest` cases (`.venv`), `5/5` `agentskills validate` pass
+- [x] `ruff check .` (plus extended unused-code checks), `47/47` `unittest` cases (`.venv`), `5/5` `agentskills validate`, and `pip-audit` pass
+- [x] Pre-publication hygiene & security scan completed: dead code removed, portable links verified across all `.md` files, `__pycache__` cleared, deterministic `dist/` ZIP rebuilt & verified
 - [x] Consistent `v1.0.0-rc.1` version across manifests, `pyproject.toml`, `README.md`, `CHANGELOG.md`, `RELEASE_NOTES.md`, and deterministic `dist/` ZIP + `SHA256SUMS.txt`
 
 ## Remaining Manual Gates Blocking Full `v1.0.0` Production Certification
