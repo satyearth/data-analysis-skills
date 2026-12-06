@@ -38,15 +38,23 @@ jobs:
       - name: Run stdlib-only unit test suite
         run: python -m unittest discover -s tests -v
 
-      - name: Install optional dependencies and test tools
+      - name: Install optional dependencies and validators
         if: matrix.install-optional == 'true'
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements-optional.txt PyYAML ruff pip-audit
+          pip install -r requirements-optional.txt PyYAML ruff pip-audit skills-ref
 
       - name: Run full test suite with optional Excel dependencies
         if: matrix.install-optional == 'true'
         run: python -m unittest discover -s tests -v
+
+      - name: Validate all five skills with official skills-ref CLI
+        if: matrix.install-optional == 'true'
+        shell: bash
+        run: |
+          for d in .agents/skills/*; do
+            agentskills validate "$d"
+          done
 
       - name: Run Ruff lint checks
         if: matrix.install-optional == 'true'
@@ -59,7 +67,8 @@ jobs:
       - name: Verify sample CLIs and installer dry-run
         shell: bash
         run: |
-          python .agents/skills/data-analysis/scripts/profile_csv.py examples/sales.csv
+          python .agents/skills/data-analysis/scripts/profile_csv.py examples/sales.csv --deep
           python .agents/skills/python-analysis/scripts/sales_summary.py examples/sales.csv
-          python install.py . --dry-run --scope project || true
+          python .agents/skills/sql-analysis/scripts/lint_sql.py examples/sales.sql --fail-on-error --strict
+          python .agents/skills/data-analysis/scripts/reconcile.py examples/sales.csv examples/sales.csv --sum-cols revenue,cost --fail-on-mismatch
           python install.py --help
