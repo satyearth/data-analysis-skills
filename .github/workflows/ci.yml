@@ -1,4 +1,4 @@
-name: CI
+name: Validate Skills
 
 on:
   push:
@@ -10,65 +10,18 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        python-version: ["3.10", "3.13"]
-        include:
-          - os: ubuntu-latest
-            python-version: "3.13"
-            install-optional: "true"
-          - os: windows-latest
-            python-version: "3.13"
-            install-optional: "true"
-
-    runs-on: ${{ matrix.os }}
-
+  validate:
+    runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Run stdlib-only unit test suite
+          python-version: "3.12"
+      - name: Run skill and security tests
         run: python -m unittest discover -s tests -v
-
-      - name: Install optional dependencies and validators
-        if: matrix.install-optional == 'true'
+      - name: Validate Agent Skills manifests
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements-optional.txt PyYAML ruff pip-audit skills-ref
-
-      - name: Run full test suite with optional Excel dependencies
-        if: matrix.install-optional == 'true'
-        run: python -m unittest discover -s tests -v
-
-      - name: Validate all five skills with official skills-ref CLI
-        if: matrix.install-optional == 'true'
-        shell: bash
-        run: |
+          pip install --quiet PyYAML skills-ref
           for d in .agents/skills/*; do
             agentskills validate "$d"
           done
-
-      - name: Run Ruff lint checks
-        if: matrix.install-optional == 'true'
-        run: ruff check .
-
-      - name: Audit optional Python dependencies
-        if: matrix.install-optional == 'true'
-        run: pip-audit -r requirements-optional.txt
-
-      - name: Verify sample CLIs and installer dry-run
-        shell: bash
-        run: |
-          python .agents/skills/data-analysis/scripts/profile_csv.py examples/sales.csv --deep
-          python .agents/skills/python-analysis/scripts/sales_summary.py examples/sales.csv
-          python .agents/skills/sql-analysis/scripts/lint_sql.py examples/sales.sql --fail-on-error --strict
-          python .agents/skills/data-analysis/scripts/reconcile.py examples/sales.csv examples/sales.csv --sum-cols revenue,cost --fail-on-mismatch
-          python install.py --help

@@ -4,7 +4,7 @@ description: Perform reproducible Python data analysis, pandas, NumPy, Polars, D
 license: MIT
 compatibility: Python 3.10+ stdlib for core scripts; optional pandas, Polars, DuckDB, SciPy, statsmodels, scikit-learn, matplotlib, seaborn, Plotly, openpyxl/XlsxWriter.
 metadata:
-  version: "1.0.0-rc.1"
+  version: "1.0.0"
 ---
 
 # Python Analysis
