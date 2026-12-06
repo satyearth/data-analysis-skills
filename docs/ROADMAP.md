@@ -68,7 +68,7 @@ This roadmap governs all post-audit phases. **Phase 0 is complete** with the cre
 
 ---
 
-## Phase 4 — Python & SQL Skills Expansion
+## Phase 4 — Python & SQL Skills Expansion *(Complete)*
 - **Scope**: Upgrade `python-analysis` and `sql-analysis` to beginner-to-advanced coverage with safe static auditing utilities.
 - **Deliverables**:
   - `python-analysis/scripts/inspect_notebook.py` (stdlib `.ipynb` static auditor: imports, secret/network heuristics, execution-order/stale-output checks, untrusted HTML flags without running Jupyter).
