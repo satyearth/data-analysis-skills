@@ -1,0 +1,7 @@
+// Individual measure definitions; create separately in model. Requires FactSales and Date tables.
+Net Revenue = SUM(FactSales[Revenue])
+Orders = DISTINCTCOUNT(FactSales[OrderID])
+Gross Profit = [Net Revenue] - SUM(FactSales[Cost])
+Gross Margin = DIVIDE([Gross Profit], [Net Revenue])
+Revenue PY = CALCULATE([Net Revenue], DATEADD('Date'[Date], -1, YEAR))
+Revenue YoY = DIVIDE([Net Revenue] - [Revenue PY], [Revenue PY])

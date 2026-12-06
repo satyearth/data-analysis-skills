@@ -1,0 +1,45 @@
+import argparse,csv,math
+from pathlib import Path
+from datetime import date,datetime
+from decimal import Decimal,InvalidOperation
+
+def build(source, destination):
+    import xlsxwriter
+    source=Path(source).resolve(strict=True); destination=Path(destination).resolve()
+    if destination.suffix.lower()!='.xlsx' or destination.exists() or source==destination: raise ValueError('Choose a new .xlsx destination')
+    cols=['order_id','date','region','product','revenue','cost']; rows=[]
+    with source.open(encoding='utf-8-sig',newline='') as f:
+        reader=csv.DictReader(f,strict=True)
+        if not reader.fieldnames or not set(cols).issubset(reader.fieldnames) or len(set(reader.fieldnames))!=len(reader.fieldnames): raise ValueError('Invalid header')
+        for r in reader:
+            if None in r or any(r[k] is None or not r[k].strip() for k in cols): raise ValueError(f'Invalid row {reader.line_num}')
+            amounts=[Decimal(r[k]) for k in cols[-2:]]
+            if any(not x.is_finite() or abs(x)>Decimal('999999999999.99') or x!=x.quantize(Decimal('.01')) for x in amounts): raise ValueError('Amounts must be finite, cent-precision and within supported range')
+            dt=date.fromisoformat(r['date'])
+            if dt.year<1900: raise ValueError('Date predates Excel date range')
+            rows.append((r['order_id'],dt,r['region'],r['product'],*amounts))
+            if len(rows)>100000: raise ValueError('Sample helper supports up to 100,000 rows')
+    if not rows: raise ValueError('No records')
+    rev=sum((r[4] for r in rows),Decimal(0)); cost=sum((r[5] for r in rows),Decimal(0)); n=len(rows)+1
+    # Exclusive creation prevents accidental overwrite; remove partial output on failure.
+    with destination.open('xb') as stream:
+        try:
+            with xlsxwriter.Workbook(stream,{'strings_to_formulas':False,'strings_to_urls':False}) as w:
+                data=w.add_worksheet('Sales'); overview=w.add_worksheet('Summary')
+                money=w.add_format({'num_format':'#,##0.00;[Red](#,##0.00);–'}); dates=w.add_format({'num_format':'yyyy-mm-dd'}); pct=w.add_format({'num_format':'0.0%'}); title=w.add_format({'bold':True,'font_size':16,'font_color':'#16697A'})
+                data.add_table(0,0,len(rows),5,{'name':'SalesData','columns':[{'header':c} for c in cols],'style':'Table Style Medium 2'})
+                for i,r in enumerate(rows,1):
+                    data.write_string(i,0,r[0]); data.write_datetime(i,1,datetime.combine(r[1],datetime.min.time()),dates); data.write_string(i,2,r[2]); data.write_string(i,3,r[3]); data.write_number(i,4,float(r[4]),money); data.write_number(i,5,float(r[5]),money)
+                data.set_column(0,3,17); data.set_column(4,5,16); data.freeze_panes(1,0)
+                overview.write('A1','Sales summary',title); overview.set_column('A:A',22); overview.set_column('B:B',18)
+                for i,(label,formula,value,fmt) in enumerate([('Net revenue','=SUM(SalesData[revenue])',float(rev),money),('Cost','=SUM(SalesData[cost])',float(cost),money),('Gross profit','=B3-B4',float(rev-cost),money),('Gross margin','=IF(B3=0,NA(),B5/B3)',float((rev-cost)/rev) if rev else '#N/A',pct)],2):
+                    overview.write(i,0,label); overview.write_formula(i,1,formula,fmt,value)
+                overview.write('A8','Signed amounts; returns included.'); overview.write('A9','Currency not specified by input.')
+        except Exception:
+            stream.close(); destination.unlink(missing_ok=True); raise
+
+def main():
+    p=argparse.ArgumentParser(description='Create an illustrative XLSX from the documented sales CSV schema (requires XlsxWriter).'); p.add_argument('csv'); p.add_argument('output'); a=p.parse_args()
+    try: build(a.csv,a.output)
+    except (ValueError, OSError, ImportError, InvalidOperation, csv.Error) as e: p.exit(1,f'Error: {e}\n')
+if __name__=='__main__': main()

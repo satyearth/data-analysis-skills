@@ -1,0 +1,5 @@
+# SQL patterns
+- SELECT explicit columns; WHERE filters before aggregation, HAVING filters groups; COUNT(*) counts rows while COUNT(col) excludes nulls. Use NULLIF for zero denominators and explicit numeric casts. COALESCE only with documented semantics.
+- LEFT JOIN preserves left rows unless right-side WHERE filters remove them; verify key uniqueness. Prefer NOT EXISTS to NOT IN when nulls are possible. UNION ALL keeps duplicates; UNION removes them. CTEs improve readability but optimization differs by engine.
+- ROW_NUMBER for deterministic deduplication (include tie-breaker); RANK/DENSE_RANK for ties. LAG/LEAD for comparable ordered periods. Running totals use `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` with deterministic order. Conditional aggregation uses SUM(CASE WHEN ... THEN ... ELSE ... END).
+- Use half-open date ranges `[start,end)`. Time bucketing differs: PostgreSQL date_trunc, SQL Server DATETRUNC on supported versions, SQLite strftime, MySQL DATE_FORMAT, BigQuery DATE_TRUNC. LIMIT/TOP/FETCH and identifier quoting differ. Confirm engine syntax and null ordering. Pivot via conditional aggregation when portable; native PIVOT differs by engine.

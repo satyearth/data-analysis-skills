@@ -1,0 +1,2 @@
+metric,numerator,denominator,grain,filters,period,unit,owner
+net_revenue,sum signed revenue,,order line,valid orders,calendar month,currency,TBD
