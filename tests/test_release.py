@@ -45,7 +45,7 @@ class ReleasePackagingTests(unittest.TestCase):
                 names = zf.namelist()
                 self.assertTrue(any(n.endswith('LICENSE') for n in names))
                 self.assertTrue(any(n.endswith('.agents/skills/data-analysis/SKILL.md') for n in names))
-                for forbidden in ('.git/', '.venv/', '__pycache__/', '.pyc'):
+                for forbidden in ('.git/', '.venv/', '__pycache__/', '.pyc', '.ruff_cache/', '.pytest_cache/'):
                     self.assertFalse(any(forbidden in n for n in names), f'Forbidden entry matching {forbidden}')
                 zf.extractall(extract_dir)
 
