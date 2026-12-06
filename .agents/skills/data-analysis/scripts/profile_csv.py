@@ -23,9 +23,9 @@ def _detect_encoding(path: Path) -> str:
         try:
             with path.open(encoding=enc, newline='') as f:
                 f.read(65_536)
-            return enc
         except UnicodeDecodeError:
             continue
+        return enc
     raise ValueError('Unable to decode CSV using utf-8-sig, cp1252, or latin-1')
 
 
