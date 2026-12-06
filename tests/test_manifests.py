@@ -101,6 +101,25 @@ class ManifestSpecTests(unittest.TestCase):
                 lines = ref.read_text(encoding='utf-8').splitlines()
                 self.assertLessEqual(len(lines), 150, f'{skill_dir.name}/{ref.name} exceeds 150-line progressive disclosure limit')
 
+    def test_all_repo_markdown_links_and_portability(self):
+        md_link_re = re.compile(r'\[[^\]]*\]\(([^)]+)\)')
+        code_block_re = re.compile(r'```[\s\S]*?```')
+        for md_path in sorted(ROOT.rglob('*.md')):
+            if any(part in {'.git', '.venv', 'dist'} for part in md_path.parts):
+                continue
+            text = md_path.read_text(encoding='utf-8')
+            self.assertNotIn('file://', text, f'Absolute file:// URI found in {md_path}')
+            self.assertNotIn('C:\\Users\\Satya', text, f'Local user path leaked in {md_path}')
+            stripped = code_block_re.sub('', text)
+            for match in md_link_re.finditer(stripped):
+                target = match.group(1).strip()
+                if target.startswith(('http://', 'https://', 'mailto:', '#')):
+                    continue
+                rel_target = target.split('#', 1)[0]
+                if rel_target:
+                    resolved = (md_path.parent / rel_target).resolve()
+                    self.assertTrue(resolved.exists(), f'Broken markdown link "{target}" in {md_path}')
+
 
 if __name__ == '__main__':
     unittest.main()
