@@ -4,7 +4,7 @@ description: Plan and validate end-to-end data analysis, EDA, statistics, busine
 license: MIT
 compatibility: Python 3.10+ stdlib for local CSV profiling; zero mandatory paid APIs. Sibling skills optional.
 metadata:
-  version: "1.0.0"
+  version: "1.0.0-rc.1"
 ---
 
 # Data Analysis

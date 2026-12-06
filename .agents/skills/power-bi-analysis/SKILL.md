@@ -4,7 +4,7 @@ description: Design, develop, review and validate Power BI reports, DAX measures
 license: MIT
 compatibility: Platform-independent for DAX, M, and PBIP/PBIR/TMDL text design; Power BI Desktop (Windows) required for PBIX rendering, refresh, and RLS testing.
 metadata:
-  version: "1.0.0"
+  version: "1.0.0-rc.1"
 ---
 
 # Power BI Analysis

@@ -7,7 +7,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-VERSION = '1.0.0'
+VERSION = '1.0.0-rc.1'
 ARCHIVE_NAME = f'data-analysis-agent-skills-v{VERSION}.zip'
 FIXED_ZIP_TIME = (2026, 12, 7, 0, 0, 0)
 EXCLUDED_TOP = {'.git', '.venv', 'venv', 'dist', 'build', '.pytest_cache', '__pycache__', '.vscode', '.idea'}
