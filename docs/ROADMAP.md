@@ -51,7 +51,7 @@ This roadmap governs all post-audit phases. **Phase 0 is complete** with the cre
 
 ---
 
-## Phase 3 — Excel & Power BI Skills Expansion
+## Phase 3 — Excel & Power BI Skills Expansion *(Complete)*
 - **Scope**: Upgrade `excel-analysis` and `power-bi-analysis` to beginner-to-advanced production depth with safe static inspection/validation tools.
 - **Deliverables**:
   - `excel-analysis/scripts/inspect_workbook.py` (read-only static inspector via `openpyxl` or stdlib `zipfile`+XML fallback: sheets, tables, defined names, formulas, error cells, external links, hidden sheets, macro detection).

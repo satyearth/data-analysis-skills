@@ -1,7 +1,7 @@
 # Project Progress Tracker
 
-**Current Phase:** Phase 2 — Cross-Tool Core & Shared Local Utilities *(Complete)*  
-**Next Phase:** Phase 3 — Excel & Power BI Skills Expansion *(Awaiting Authorization)*  
+**Current Phase:** Phase 3 — Excel & Power BI Skills Expansion *(Complete; advancing to Phase 4)*  
+**Next Phase:** Phase 4 — Python & SQL Skills Expansion *(In Progress)*  
 **Last Updated:** 2026-12-07
 
 ---
@@ -13,7 +13,7 @@
 | **Phase 0** | Audit & Planning | **Done** | Inspected all 42 files; ran baseline tests/CLIs; created `AGENTS.md`, `.gitignore`, `AUDIT.md`, `BLUEPRINT.md`, `ROADMAP.md`, `PROGRESS.md`; initialized Git. |
 | **Phase 1** | Foundation, Spec Compliance & Critical Fixes | **Done** | Fixed `test_sql` Windows handle leak; hardened all 4 scripts; upgraded `install.py`; deduplicated `SKILL.md` guardrails + added `compatibility`; added CI, `pyproject.toml`, and Phase 1 test suites. |
 | **Phase 2** | Cross-Tool Core & Shared Local Utilities | **Done** | Finalized MIT `LICENSE` + `license: MIT` manifests; built `reconcile.py` (CSV/JSON/SQLite/XLSX); added `profile_csv.py --deep`; expanded `data-analysis/references/*` (all <=150 lines) + edge-case `examples/`; validated 5/5 skills with `skills-ref 0.1.1` (`agentskills validate`), `ruff`, `pip-audit`, and 26/26 `unittest` cases. |
-| **Phase 3** | Excel & Power BI Skills Expansion | Pending | Build `inspect_workbook.py`, `validate_pbip.py`, expanded references & Power BI/Excel assets. |
+| **Phase 3** | Excel & Power BI Skills Expansion | **Done** | Built `inspect_workbook.py` (openpyxl + stdlib XML/XXE-safe fallback), `csv_to_workbook.py`, `validate_pbip.py`; expanded Excel & Power BI references (`<=150` lines) & assets; 31/31 tests & 5/5 `skills-ref` pass. |
 | **Phase 4** | Python & SQL Skills Expansion | Pending | Build `inspect_notebook.py`, `lint_sql.py`, optional `duckdb_query.py`, `dialects.md`, `statistics-ml.md`. |
 | **Phase 5** | Comprehensive Testing, Security & CI | Pending | Expand adversarial tests, add `skills-ref` CI step, `EVALUATION.md` updates. |
 | **Phase 6** | Packaging, Installer & Release Readiness | Pending | Final documentation polish & release checks (no publish/deploy without approval). |
