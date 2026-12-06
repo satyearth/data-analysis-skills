@@ -96,6 +96,9 @@ def install(
     target = resolve_target(workspace, scope=scope, host=host)
     chosen = discover_skills(selected=skills)
     for skill in chosen:
+        for item in skill.rglob('*'):
+            if item.is_symlink():
+                raise ValueError(f'Refusing symlink in packaged skill source: {item}')
         dest = target / skill.name
         if dest.is_symlink():
             raise ValueError(f'Refusing symlinked skill destination: {dest}')

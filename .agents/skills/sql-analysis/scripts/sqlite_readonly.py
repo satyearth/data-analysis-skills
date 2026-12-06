@@ -7,6 +7,7 @@ from pathlib import Path
 
 MAX_LIMIT = 10_000
 MAX_SECONDS = 60.0
+MAX_SQL_BYTES = 1_048_576
 BLOCKED_FUNCTIONS = frozenset({
     'load_extension',
     'writefile',
@@ -73,6 +74,13 @@ def query(path, sql, params=(), limit=1000, seconds=5, allowed_root=None):
         db.close()
 
 
+def _read_sql_file(path: Path) -> str:
+    resolved_sql = path.resolve(strict=True)
+    if not resolved_sql.is_file() or resolved_sql.stat().st_size > MAX_SQL_BYTES:
+        raise ValueError(f'SQL file must be a regular file <= {MAX_SQL_BYTES} bytes')
+    return resolved_sql.read_text(encoding='utf-8')
+
+
 def main():
     p = argparse.ArgumentParser(description='Bounded read-only SQLite query for trusted local databases and reviewed SQL.')
     p.add_argument('database')
@@ -83,7 +91,7 @@ def main():
     p.add_argument('--allowed-root', type=Path, default=None, help='Optional directory root to confine database path')
     a = p.parse_args()
     try:
-        sql_text = a.sql_file.resolve(strict=True).read_text(encoding='utf-8')
+        sql_text = _read_sql_file(a.sql_file)
         parsed_params = json.loads(a.params)
         result = query(a.database, sql_text, parsed_params, a.limit, a.seconds, a.allowed_root)
         print(json.dumps(result, indent=2, default=str))

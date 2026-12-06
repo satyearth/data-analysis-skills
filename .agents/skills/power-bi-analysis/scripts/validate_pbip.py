@@ -203,10 +203,12 @@ def validate_pbip(target_path) -> dict:
     if target.is_file():
         files = [target]
     elif target.is_dir():
-        files = sorted(
-            p for p in target.rglob('*')
-            if p.is_file() and p.suffix.lower() in ('.pbip', '.pbir', '.json', '.tmdl', '.dax', '.pq')
-        )
+        files = []
+        for p in sorted(target.rglob('*')):
+            if p.is_symlink():
+                raise ValueError(f'Refusing symlink inside PBIP directory: {p}')
+            if p.is_file() and p.suffix.lower() in ('.pbip', '.pbir', '.json', '.tmdl', '.dax', '.pq'):
+                files.append(p)
     else:
         raise ValueError('Target must be a file or directory')
 

@@ -10,6 +10,7 @@ from xml.etree import ElementTree as ET
 MAX_ZIP_ENTRIES = 2_000
 MAX_MEMBER_BYTES = 15 * 1024 * 1024
 MAX_TOTAL_UNCOMPRESSED = 50 * 1024 * 1024
+MAX_ZIP_RATIO = 200
 MAX_SCAN_CELLS = 500_000
 EXCEL_ERRORS = frozenset({'#DIV/0!', '#N/A', '#NAME?', '#NULL!', '#NUM!', '#REF!', '#VALUE!', '#SPILL!', '#CALC!'})
 VOLATILE_RE = re.compile(r'\b(INDIRECT|OFFSET|NOW|TODAY|RAND|RANDBETWEEN|INFO|CELL)\s*\(', re.IGNORECASE)
@@ -29,10 +30,23 @@ def _read_zip_member(zf: zipfile.ZipFile, name: str, total_budget: list[int]) ->
     info = zf.getinfo(name)
     if info.file_size > MAX_MEMBER_BYTES:
         raise ValueError(f'Archive member "{name}" exceeds {MAX_MEMBER_BYTES} byte limit')
-    total_budget[0] += info.file_size
-    if total_budget[0] > MAX_TOTAL_UNCOMPRESSED:
-        raise ValueError(f'Uncompressed archive size exceeds {MAX_TOTAL_UNCOMPRESSED} byte limit')
-    return zf.read(name)
+    chunks = []
+    member_bytes = 0
+    with zf.open(info, 'r') as src:
+        while True:
+            chunk = src.read(65_536)
+            if not chunk:
+                break
+            member_bytes += len(chunk)
+            total_budget[0] += len(chunk)
+            if member_bytes > MAX_MEMBER_BYTES:
+                raise ValueError(f'Archive member "{name}" exceeds {MAX_MEMBER_BYTES} byte limit')
+            if total_budget[0] > MAX_TOTAL_UNCOMPRESSED:
+                raise ValueError(f'Uncompressed archive size exceeds {MAX_TOTAL_UNCOMPRESSED} byte limit')
+            chunks.append(chunk)
+    if info.compress_size > 0 and (member_bytes / info.compress_size) > MAX_ZIP_RATIO:
+        raise ValueError(f'Suspicious zip compression ratio on "{name}"')
+    return b''.join(chunks)
 
 
 def _inspect_archive_metadata(zf: zipfile.ZipFile) -> dict:
