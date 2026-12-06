@@ -8,7 +8,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / '.agents' / 'skills'
-SAMPLE = ROOT / 'examples' / 'sales.csv'
 CASE_CSV = ROOT / 'examples' / 'case_study_retail.csv'
 PBIP_DIR = ROOT / 'examples' / 'pbip_sales'
 

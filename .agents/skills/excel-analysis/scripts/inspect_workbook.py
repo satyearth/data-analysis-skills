@@ -181,7 +181,7 @@ def _inspect_with_stdlib(path: Path, archive_meta: dict) -> dict:
     }
 
 
-def _inspect_with_openpyxl(path: Path, archive_meta: dict) -> dict:
+def _inspect_with_openpyxl(path: Path) -> dict:
     import openpyxl
 
     wb = openpyxl.load_workbook(path, read_only=True, data_only=False)
@@ -258,7 +258,7 @@ def inspect_workbook(path, engine='auto') -> dict:
     else:
         raise ValueError(f'Unsupported engine: {engine}')
 
-    scan = _inspect_with_openpyxl(resolved, archive_meta) if use_openpyxl else _inspect_with_stdlib(resolved, archive_meta)
+    scan = _inspect_with_openpyxl(resolved) if use_openpyxl else _inspect_with_stdlib(resolved, archive_meta)
     total_errors = sum(len(s['error_cells']) for s in scan['sheets'])
     total_volatile = sum(s['volatile_formula_count'] for s in scan['sheets'])
     hidden_sheets = [s['name'] for s in scan['sheets'] if s['state'] != 'visible']

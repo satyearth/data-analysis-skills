@@ -1,30 +1,15 @@
 """Reproducible local performance and peak-memory benchmark for 10K, 100K, and 1M rows."""
 import csv
-import importlib.util
 import json
 import os
 import platform
 import subprocess
 import sys
 import tempfile
-import time
-import tracemalloc
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / '.agents' / 'skills'
-
-
-def _load(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-profile_mod = _load('profile_bench', SKILLS / 'data-analysis' / 'scripts' / 'profile_csv.py')
-summary_mod = _load('summary_bench', SKILLS / 'python-analysis' / 'scripts' / 'sales_summary.py')
-reconcile_mod = _load('reconcile_bench', SKILLS / 'data-analysis' / 'scripts' / 'reconcile.py')
 
 
 def _generate_csv(path: Path, n_rows: int) -> None:
@@ -42,22 +27,6 @@ def _generate_csv(path: Path, n_rows: int) -> None:
                 '125.50',
                 '75.30',
             ])
-
-
-def _measure_wall_and_mem(fn, *, measure_tracemalloc: bool):
-    if measure_tracemalloc:
-        tracemalloc.start()
-        t0 = time.perf_counter()
-        res = fn()
-        elapsed = time.perf_counter() - t0
-        _, peak = tracemalloc.get_traced_memory()
-        tracemalloc.stop()
-        return {'seconds': round(elapsed, 4), 'peak_python_mib': round(peak / (1024 * 1024), 2)}, res
-
-    t0 = time.perf_counter()
-    res = fn()
-    elapsed = time.perf_counter() - t0
-    return {'seconds': round(elapsed, 4)}, res
 
 
 def _measure_subprocess_rss_mib(script_path: Path, args: list[str]) -> dict:

@@ -16,7 +16,6 @@ NOT_IN_SUBQUERY_RE = re.compile(r'\bNOT\s+IN\s*\(\s*SELECT\b', re.IGNORECASE)
 UNION_PLAIN_RE = re.compile(r'\bUNION\b(?!\s+ALL\b)', re.IGNORECASE)
 DIV_UNSAFE_RE = re.compile(r'(?<!\*)\b[A-Za-z_][A-Za-z0-9_\.]*\s*/\s*[A-Za-z_][A-Za-z0-9_\.]*\b')
 NON_SARGABLE_WHERE_RE = re.compile(r'\bWHERE\b[^\n;]*\b(YEAR|MONTH|LOWER|UPPER|CAST|SUBSTR|SUBSTRING)\s*\(', re.IGNORECASE)
-LEADING_WILDCARD_RE = re.compile(r"\bLIKE\s+''", re.IGNORECASE)
 
 DIALECT_MARKERS = {
     'PostgreSQL/DuckDB': re.compile(r'\b(ILIKE|DISTINCT\s+ON|DATE_TRUNC|STRING_AGG|GENERATE_SERIES)\b', re.IGNORECASE),

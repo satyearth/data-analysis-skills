@@ -138,10 +138,10 @@ def _iter_sqlite(path: Path, sql: str, max_rows=DEFAULT_MAX_ROWS, seconds=30.0):
         deadline = time.monotonic() + seconds
         db.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
 
-        def auth(action, a, b, c, d):
+        def auth(action, _a, fn_name, _c, _d):
             if action not in ALLOWED_SQL_ACTIONS:
                 return sqlite3.SQLITE_DENY
-            if action == sqlite3.SQLITE_FUNCTION and (b or '').lower() in BLOCKED_SQL_FUNCTIONS:
+            if action == sqlite3.SQLITE_FUNCTION and (fn_name or '').lower() in BLOCKED_SQL_FUNCTIONS:
                 return sqlite3.SQLITE_DENY
             return sqlite3.SQLITE_OK
 

@@ -53,10 +53,10 @@ def query(path, sql, params=(), limit=1000, seconds=5, allowed_root=None):
         deadline = time.monotonic() + seconds
         db.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
 
-        def auth(action, a, b, c, d):
+        def auth(action, _a, fn_name, _c, _d):
             if action not in ALLOWED_ACTIONS:
                 return sqlite3.SQLITE_DENY
-            if action == sqlite3.SQLITE_FUNCTION and (b or '').lower() in BLOCKED_FUNCTIONS:
+            if action == sqlite3.SQLITE_FUNCTION and (fn_name or '').lower() in BLOCKED_FUNCTIONS:
                 return sqlite3.SQLITE_DENY
             return sqlite3.SQLITE_OK
 
