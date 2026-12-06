@@ -1,57 +1,62 @@
-# Data Analysis Agent Skills · v0.1.0
+# Data Analysis Agent Skills · v1.0.0-rc.1
 
-A portable suite of five skills for Excel, Power BI, Python, SQL, and cross-tool data analysis. Built on the open [Agent Skills specification](https://agentskills.io/specification) with progressive disclosure, local-first execution, and zero mandatory paid APIs. Your agent host still requires its own model access and may process prompts remotely; do not use sensitive data in remote environments without authorization.
+A portable, local-first, open-source suite of five skills for **Excel**, **Power BI**, **Python**, **SQL**, and **Cross-Tool Data Analysis** from beginner to advanced. Built on the official [Agent Skills specification](https://agentskills.io/specification) with progressive disclosure, minimal startup token overhead, and zero mandatory paid APIs.
 
-## Install
-Python 3.10+ is required for the installer and helper scripts, not for instruction-only skills. From the repository root:
+> **Privacy notice:** Your AI host (Codex or Antigravity) still requires its own model access and may process prompts remotely; do not expose sensitive data in remote environments without authorization.
+
+---
+
+## Included Skills & Capabilities
+
+| Skill | Focus & Coverage | Bundled Local Utilities (`scripts/`) |
+|---|---|---|
+| [`data-analysis`](.agents/skills/data-analysis/SKILL.md) | Framing, EDA, math/stats, experimentation, causality, forecasting, visuals, governance, reconciliation | [profile_csv.py](.agents/skills/data-analysis/scripts/profile_csv.py) (`--deep`), [reconcile.py](.agents/skills/data-analysis/scripts/reconcile.py) |
+| [`excel-analysis`](.agents/skills/excel-analysis/SKILL.md) | Formulas, dynamic arrays, `LET`/`LAMBDA`, Power Query M, Power Pivot, Solver, dashboards, workbook QA | [inspect_workbook.py](.agents/skills/excel-analysis/scripts/inspect_workbook.py), [csv_to_workbook.py](.agents/skills/excel-analysis/scripts/csv_to_workbook.py), [sales_workbook.py](.agents/skills/excel-analysis/scripts/sales_workbook.py) |
+| [`power-bi-analysis`](.agents/skills/power-bi-analysis/SKILL.md) | Star schema, DAX context, time intelligence, calculation groups, PBIP/PBIR/TMDL, RLS/OLS, VertiPaq | [validate_pbip.py](.agents/skills/power-bi-analysis/scripts/validate_pbip.py) |
+| [`python-analysis`](.agents/skills/python-analysis/SKILL.md) | NumPy, pandas, Polars, DuckDB, PyArrow, SciPy, statsmodels, sklearn, viz, `.ipynb` safety | [inspect_notebook.py](.agents/skills/python-analysis/scripts/inspect_notebook.py), [analyze_csv.py](.agents/skills/python-analysis/scripts/analyze_csv.py), [duckdb_query.py](.agents/skills/python-analysis/scripts/duckdb_query.py), [sales_summary.py](.agents/skills/python-analysis/scripts/sales_summary.py) |
+| [`sql-analysis`](.agents/skills/sql-analysis/SKILL.md) | Joins, CTEs, recursive/window SQL, cohorts/funnels/RFM, 7-dialect matrix, SCD2, plans, safety | [lint_sql.py](.agents/skills/sql-analysis/scripts/lint_sql.py), [sqlite_readonly.py](.agents/skills/sql-analysis/scripts/sqlite_readonly.py) |
+
+---
+
+## Installation (Codex & Antigravity)
+Python 3.10+ is required for `install.py` and local helper scripts (instruction-only `SKILL.md` loading needs no Python).
 
 ```powershell
-# Project-local install into an existing workspace
-python install.py "C:\Users\YourName\MyProject"
+# Project-local install into a workspace (.agents/skills/)
+python install.py "C:\Users\YourName\MyProject" --with-agents-md
 
-# Preview without writing files, include AGENTS.md, or update existing skills
-python install.py "C:\Users\YourName\MyProject" --dry-run --with-agents-md
-python install.py "C:\Users\YourName\MyProject" --update
-python install.py "C:\Users\YourName\MyProject" --verify
+# Preview changes, install specific skills only, update atomically, verify, or uninstall
+python install.py "C:\Users\YourName\MyProject" --dry-run
+python install.py "C:\Users\YourName\MyProject" --skills excel-analysis,sql-analysis
+python install.py "C:\Users\YourName\MyProject" --update --verify
+python install.py "C:\Users\YourName\MyProject" --uninstall
 
-# User-scope install (host: agents | codex | antigravity)
+# User-level install (Codex uses $CODEX_HOME/skills or ~/.codex/skills; Antigravity uses ~/.gemini/config/skills)
 python install.py --scope user --host codex
 python install.py --scope user --host antigravity
 ```
 
-If a destination skill already exists without `--update`, the installer refuses the operation rather than overwriting files. Open/reopen the destination workspace in Codex or Antigravity. If using this repository directly as your workspace, no installation is needed.
+Existing unrelated user skills are never overwritten or deleted; symlinked target paths are refused.
 
-## Invoke
-Common prompt: `Use the data-analysis skill. Inspect my sales dataset, define KPIs, validate calculations, and prepare the requested report.`
+## Usage & Sample Workflows
+- **Activate**: Ask `Use the data-analysis skill to profile examples/case_study_retail.csv and reconcile SQLite and Excel totals.` (Antigravity supports `/data-analysis`; Codex supports `$data-analysis` or skill picker.)
+- **Run local helpers directly**:
+  ```shell
+  python .agents/skills/data-analysis/scripts/profile_csv.py examples/orders_edge_cases.csv --deep
+  python .agents/skills/data-analysis/scripts/reconcile.py examples/sales.csv examples/sales.csv --sum-cols revenue,cost --key-cols order_id --fail-on-mismatch
+  python .agents/skills/sql-analysis/scripts/lint_sql.py examples/sales.sql --fail-on-error --strict
+  python .agents/skills/python-analysis/scripts/analyze_csv.py kpi examples/sales.csv --group-by region --metric cost --denominator revenue
+  python -m unittest discover -s tests -v
+  ```
 
-Specialized names: `excel-analysis`, `power-bi-analysis`, `python-analysis`, `sql-analysis`. Use the host's skill picker or request by exact name. Antigravity supports `/data-analysis` on supported surfaces; Codex invocation depends on the surface (skill picker or `$data-analysis` where supported).
+## Compatibility, Security & Known Limitations
+- **Cross-Platform**: Validated on Windows (Python 3.14.10) across pure Python stdlib and optional `XlsxWriter`/`openpyxl`; GitHub Actions CI workflow covers `ubuntu-latest` & `windows-latest` (`3.10`, `3.13`).
+- **Security**: Treats data/comments/formulas/metadata/notebooks as untrusted; prevents formula injection, SQL mutations/`zeroblob` DoS, XML DTD/XXE, zip path traversal, and accidental overwrites.
+- **Optional Integrations**: `XlsxWriter`, `openpyxl`, `duckdb`, `polars`, and optional `SatyArt`/`SatyPDF` are never mandatory.
+- **Release-Candidate Caveats**: Native Excel Desktop recalculation/pivots, Power BI Desktop rendering/RLS, and live Codex/Antigravity evaluations are **not run** in local CLI verification. See [docs/VALIDATION.md](docs/VALIDATION.md), [docs/EVALUATION.md](docs/EVALUATION.md), and [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md).
 
-## Try the sample
-From the repository root:
-
-```shell
-python .agents/skills/data-analysis/scripts/profile_csv.py examples/sales.csv
-python .agents/skills/python-analysis/scripts/sales_summary.py examples/sales.csv
-python -m unittest discover -s tests -v
-```
-
-Optional Excel demonstration (install optional dependencies in an isolated virtual environment first):
-
-```shell
-python .agents/skills/excel-analysis/scripts/sales_workbook.py examples/sales.csv sales-report.xlsx
-```
-
-For SQLite see [examples/sales.sql](examples/sales.sql) and `test_sql` in [tests/test_suite.py](tests/test_suite.py). For Power BI import `examples/sales.csv` into Desktop, rename the table and columns to match the included DAX, create a Date dimension, then use the report spec and theme. The Power BI assets are templates, not a runnable PBIX/PBIP file.
-
-## Scope
-Skills instruct an agent to perform tasks; they do not guarantee correctness or confer application, database, or network access. The bundled scripts provide bounded CSV profiling, a sample sales summary, a sample XLSX report, and read-only local SQLite queries—they are not universal ETL/BI engines. Native Excel pivots, VBA, Power Query refresh, Power BI rendering, and host activation require verification in the relevant applications. No GitHub or PyPI publication has been performed.
-
-## License
+## License & Documentation
 Licensed under the [MIT License](LICENSE).
 
-## Standards and documentation
-- https://agentskills.io/specification
-- https://developers.openai.com/codex/skills
-- https://antigravity.google/docs/skills
-- https://learn.microsoft.com/power-bi/developer/projects/projects-overview
-- Planning & verification docs: [AGENTS.md](AGENTS.md), [AUDIT.md](docs/AUDIT.md), [BLUEPRINT.md](docs/BLUEPRINT.md), [ROADMAP.md](docs/ROADMAP.md), [PROGRESS.md](docs/PROGRESS.md), [VALIDATION.md](docs/VALIDATION.md), [EVALUATION.md](docs/EVALUATION.md).
+- Governance & Spec: [AGENTS.md](AGENTS.md) · [CHANGELOG.md](CHANGELOG.md) · [docs/AUDIT.md](docs/AUDIT.md) · [docs/BLUEPRINT.md](docs/BLUEPRINT.md)
+- Roadmap & Verification: [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/PROGRESS.md](docs/PROGRESS.md) · [docs/VALIDATION.md](docs/VALIDATION.md) · [docs/BENCHMARKS.md](docs/BENCHMARKS.md) · [docs/EVALUATION.md](docs/EVALUATION.md) · [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md)
