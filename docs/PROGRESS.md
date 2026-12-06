@@ -24,7 +24,7 @@
 
 - [x] Requirements audit & capability classification matrix recorded in `docs/AUDIT.md`
 - [x] Real optional runtime tests (`duckdb 2.0.1`, `polars 2.2.0`, `pandas`, `numpy`, `scipy`, `XlsxWriter`, `openpyxl`) passing in `.venv` (`test_runtime_analytics.py`)
-- [x] Native Excel Desktop (`EXCEL.EXE` COM) recalculation, chart count, leading-zero string IDs, and `QA!B6='MATCH'` verified
+- [x] Native Excel Desktop (`EXCEL.EXE` COM) recalculation, chart count, leading-zero string IDs, `QA!B6='MATCH'`, native PivotTable creation/refresh, and native Power Query M refresh verified
 - [x] Representative PBIP project (`examples/pbip_sales/`) created and strictly validated via `validate_pbip.py`
 - [x] Full `1,000,000`-row `profile_csv.py --full --deep`, `sales_summary.py`, and `reconcile.py` benchmarked (`docs/BENCHMARKS.md`)
 - [x] Security review completed: zip-ratio bomb guard, PBIP symlink rejection, DuckDB remote-URI/`..` lockdown, SQL file size limits, `pip-audit --local` (`0` vulnerabilities)
@@ -32,6 +32,6 @@
 - [x] Consistent `v1.0.0-rc.1` version across manifests, `pyproject.toml`, `README.md`, `CHANGELOG.md`, `RELEASE_NOTES.md`, and deterministic `dist/` ZIP + `SHA256SUMS.txt`
 
 ## Remaining Manual Gates Blocking Full `v1.0.0` Production Certification
-- Interactive Power BI Desktop GUI refresh, visual rendering, and *View as* RLS role tests (`PBIDesktopStore.exe` lacks headless CLI verification).
-- Live fresh-session multi-turn Codex & Antigravity prompt evaluations (`docs/EVALUATION.md`; `codex` CLI unavailable locally).
-- Remote GitHub Actions CI run across `ubuntu-latest` and `windows-latest`.
+- Interactive Power BI Desktop GUI refresh, visual rendering, DAX slice totals, and *View as* RLS role tests (`PBIDesktopStore.exe` lacks headless CLI verification).
+- Live fresh-session multi-turn Codex & Antigravity prompt evaluations (`docs/EVALUATION.md` `E01`–`E11`; `codex` CLI / WSL distro unavailable locally).
+- Remote GitHub Actions CI run across `ubuntu-latest` and `windows-latest` (no authorized GitHub remote configured).

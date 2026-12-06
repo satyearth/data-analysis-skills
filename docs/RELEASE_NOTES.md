@@ -8,7 +8,7 @@
 - **Five Portable Skills**: `data-analysis`, `excel-analysis`, `power-bi-analysis`, `python-analysis`, and `sql-analysis`, all passing `agentskills validate` (`skills-ref 0.1.1`).
 - **Local-First & Zero Mandatory Paid APIs**: All core scripts run on Python 3.10+ stdlib; optional `XlsxWriter`, `openpyxl`, `duckdb`, `polars`, `pandas`, `numpy`, and `scipy` are runtime-verified in `.venv` and degrade gracefully when absent.
 - **Full 1M-Row Streaming & Spill Support**: `profile_csv.py --full --deep` and `reconcile.py` stream rows and spill high-cardinality hash sets sequentially to temporary SQLite (`~67–68 MiB` OS peak RSS at `1,000,000` rows).
-- **Native Excel Desktop Verified**: Generated `sales_workbook.py` and `csv_to_workbook.py --chart` outputs verified via Excel Desktop (`EXCEL.EXE` COM) recalculation, chart presence, leading-zero string IDs, and QA reconciliation.
+- **Native Excel Desktop Verified**: Generated `sales_workbook.py` and `csv_to_workbook.py --chart` outputs, native PivotTable creation/refresh (`North 250 / South 180 / East 0 / Total 430`), and native Power Query M (`Csv.Document` + `en-US` typed transform) refresh all verified in `EXCEL.EXE` COM.
 - **Sample PBIP Project Included**: [examples/pbip_sales](file:///c:/Users/Satya/Skills-Dataanalysis/examples/pbip_sales) validated cleanly with `validate_pbip.py`.
 - **Security-Hardened**: Bounded CSV/ZIP/SQL/JSON inputs, XXE/DTD rejection, zip-ratio bomb & traversal defenses, formula-injection protection, read-only SQLite + DuckDB guards, non-executing `.ipynb` auditing, and symlink-safe atomic rollback installation.
 
@@ -31,6 +31,6 @@ python install.py --scope user --host antigravity
 
 ## Known Limitations & Release-Candidate Caveats
 - **Power BI Desktop GUI**: Interactive refresh, visual rendering, and *View as* RLS roles are **not automated** and remain unverified in Power BI Desktop GUI.
-- **Excel Desktop Interactive UI**: PivotTable creation, Power Query UI refresh, Solver UI, and VBA/Office Scripts are instruction/template-only and untested in interactive Excel UI.
-- **Live Agent Evaluations**: Fresh-session multi-turn Codex & Antigravity evaluations (`docs/EVALUATION.md`) remain `Not Run` (`codex` CLI unavailable locally).
-- **Remote Linux CI**: `.github/workflows/ci.yml` validated locally via `PyYAML`, awaiting remote GitHub Actions run.
+- **Excel Desktop Interactive UI**: Interactive Solver, slicer UI clicks, and VBA/Office Scripts remain instruction/template-only and untested in interactive Excel UI (PivotTable and Power Query M refresh passed via COM).
+- **Live Agent Evaluations**: Fresh-session multi-turn Codex & Antigravity evaluations (`docs/EVALUATION.md`) remain `Not Run` (`codex` CLI and WSL distro unavailable locally).
+- **Remote Linux CI**: `.github/workflows/ci.yml` validated locally via `PyYAML`; no authorized GitHub remote or `gh` CLI is configured locally.
