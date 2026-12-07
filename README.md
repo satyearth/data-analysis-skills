@@ -2,6 +2,16 @@
 
 A lightweight, platform-independent collection of five open-standard [Agent Skills](https://agentskills.io/specification) for **cross-tool data analysis**, **Excel**, **Power BI**, **Python**, and **SQL**. Works across **OpenAI Codex**, **Google Antigravity**, **Claude Code**, **VS Code GitHub Copilot**, **Cursor**, **Gemini CLI**, and other Agent Skills-compatible agents.
 
+## Quick Install
+
+Requires Node.js and npm for the installer. From your project directory:
+
+```bash
+npx skills add satyearth/data-analysis-skills
+```
+
+Use `-g` for a global install, or `--skill sql-analysis` to select one skill. Preview the available skills with `npx skills add satyearth/data-analysis-skills --list`. The skills themselves need no runtime dependencies.
+
 ## What These Skills Do & Why Install Them
 
 General-purpose coding agents often introduce subtle analytical bugs: stripping leading zeros from string IDs (`00412` → `412`), reporting `0%` margin on zero revenue instead of `null`, silently amplifying totals across many-to-many joins, or losing decimal precision on currency.
@@ -41,38 +51,19 @@ All five skills live once under [`.agents/skills/`](.agents/skills/) in standard
 - **Project-level install** scopes skills to one repository (committable in Git for teams).
 - **Global install** makes skills available across all projects on your machine.
 
-## Installation Options
+## Manual Installation
 
-### Option 1: Standard `npx skills` CLI (Node.js)
-
-Inspect available skills without installing:
-
-```bash
-npx skills add satyearth/data-analysis-skills --list
-```
-
-Install interactively for detected agents (or globally / selectively):
-
-```bash
-# Project-level install (interactive agent/skill prompt)
-npx skills add satyearth/data-analysis-skills
-
-# Global install, or install a single skill
-npx skills add satyearth/data-analysis-skills -g
-npx skills add satyearth/data-analysis-skills --skill sql-analysis
-```
-
-### Option 2: Git Clone or Direct `v1.0.0` Download + Folder Copy
+### Git Clone or Direct `v1.0.1` Download
 
 First, get the files via **Git** or **direct ZIP download**:
 
 ```bash
-# Git clone (published v1.0.0 release)
-git clone --branch v1.0.0 https://github.com/satyearth/data-analysis-skills.git
+# Git clone (v1.0.1 release)
+git clone --branch v1.0.1 https://github.com/satyearth/data-analysis-skills.git
 cd data-analysis-skills
 ```
 
-Without Git, download the [`v1.0.0` source ZIP](https://github.com/satyearth/data-analysis-skills/archive/refs/tags/v1.0.0.zip) from the [v1.0.0 Release](https://github.com/satyearth/data-analysis-skills/releases/tag/v1.0.0), unzip it, and open a terminal inside the extracted folder.
+Without Git, download the [`v1.0.1` source ZIP](https://github.com/satyearth/data-analysis-skills/archive/refs/tags/v1.0.1.zip) from the [v1.0.1 Release](https://github.com/satyearth/data-analysis-skills/releases/tag/v1.0.1), unzip it, and open a terminal inside the extracted folder.
 
 Next, copy the five skill folders from `.agents/skills/` to your chosen destination path from the compatibility table above:
 
@@ -141,7 +132,7 @@ python .agents/skills/excel-analysis/scripts/inspect_workbook.py retail.xlsx
 ## Optional Dependencies
 
 - **Skill instructions only:** No Python dependencies required.
-- **Core helper scripts:** Python 3.10+ standard library only (`inspect_workbook.py` also includes a stdlib XML fallback).
+- **Local helper scripts:** Python 3.10+; most use the standard library. Reading XLSX files with `reconcile.py` requires `openpyxl`.
 - **Optional Excel libraries ([`requirements-optional.txt`](requirements-optional.txt)):** Lists `XlsxWriter>=3.2,<4` and `openpyxl>=3.1,<4`, used by `csv_to_workbook.py`, `sales_workbook.py`, and `openpyxl` mode in `inspect_workbook.py`:
   ```bash
   pip install -r requirements-optional.txt
@@ -152,9 +143,8 @@ python .agents/skills/excel-analysis/scripts/inspect_workbook.py retail.xlsx
 ## Standard Compatibility vs. Verified Runtime Behavior
 
 - **Verified in this repository:**
-  - All `5` `SKILL.md` manifests conform to the `agentskills.io` specification (`agentskills validate` passes on every skill in GitHub Actions CI and local checks).
+  - All `5` `SKILL.md` manifests are checked with the `agentskills.io` validator in GitHub Actions CI.
   - All `10` consolidated unit and security tests pass in [`tests/`](tests/), verifying script behavior, link integrity, CSV bounds, SQLite read-only/authorizer checks, formula-prefix quoting, XML DTD/zip-traversal/zip-ratio guards, and `.ipynb`/PBIP/SQL static checks.
-  - `npx skills add satyearth/data-analysis-skills --list` cleanly discovers all `5` skills from the public GitHub repository.
 - **Standards-based compatibility (not runtime-tested across every client):**
   - Cross-agent compatibility with Codex, Antigravity, Claude Code, VS Code GitHub Copilot, Cursor, and Gemini CLI is established via `agentskills.io` spec compliance and official vendor documentation rather than automated end-to-end suites inside each client application.
 - **Practical limitations:**

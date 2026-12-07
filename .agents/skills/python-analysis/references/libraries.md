@@ -16,4 +16,3 @@
 
 ## Web Collection & Optional Local Integrations
 - **Requests + BeautifulSoup**: Use **only** for explicitly authorized targets with `timeout=(5, 15)`, `Session` headers, rate limiting, `response.raise_for_status()`, and robots/ToS compliance—never scrape private/authenticated data or bypass blocks.
-- **Optional SatyArt / SatyPDF**: Use only if already installed, explicitly requested by the user, and verified against their local API documentation. Zero mandatory dependencies on them exist in this suite.

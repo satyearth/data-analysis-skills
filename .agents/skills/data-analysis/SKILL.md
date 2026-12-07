@@ -2,9 +2,9 @@
 name: data-analysis
 description: Plan and validate end-to-end data analysis, EDA, statistics, business KPIs, reporting and cross-tool workflows using Excel, Power BI, Python or SQL. Use for raw datasets, analytics questions, dashboards, or multi-tool projects.
 license: MIT
-compatibility: Python 3.10+ stdlib for local CSV profiling; zero mandatory paid APIs. Sibling skills optional.
+compatibility: No required runtime dependencies or paid APIs. Python 3.10+ is optional for local helper scripts; sibling skills are optional.
 metadata:
-  version: "1.0.0"
+  version: "1.0.1"
 ---
 
 # Data Analysis

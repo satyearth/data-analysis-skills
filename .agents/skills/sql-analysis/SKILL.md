@@ -2,9 +2,9 @@
 name: sql-analysis
 description: Write, review, optimize and validate SQL analytics queries, joins, CTEs, window functions, data quality checks, warehousing, cohorts, funnels, retention and SQL dialect migrations. Use for SQL databases or analytical query tasks.
 license: MIT
-compatibility: Dialect-agnostic SQL guidance; Python 3.10+ stdlib for static SQL linting and local read-only SQLite execution only.
+compatibility: No required runtime dependencies or paid APIs. Python 3.10+ is optional for local linting and read-only SQLite helper scripts.
 metadata:
-  version: "1.0.0"
+  version: "1.0.1"
 ---
 
 # SQL Analysis
