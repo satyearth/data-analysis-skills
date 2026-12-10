@@ -331,5 +331,114 @@ class SkillScriptSmokeTests(unittest.TestCase):
                 self.assertEqual(inline_res['sheets'][0]['nonempty_cells'], 1)
 
 
+class PatchRegressionTests(unittest.TestCase):
+    def test_reconcile_large_decimals_and_mixed_delimiters(self):
+        mod = _load('reconcile_patch', SKILLS_DIR / 'data-analysis' / 'scripts' / 'reconcile.py')
+        n = 123456789012345678901234567890
+        with tempfile.TemporaryDirectory() as d:
+            a, b = Path(d) / 'a.csv', Path(d) / 'b.tsv'
+            a.write_text(f'id,v\n1,{n}\n', encoding='utf-8')
+            b.write_text(f'id\tv\n1\t{n}\n', encoding='utf-8')
+            opts = {'sum_cols': ('v',), 'group_by': ('id',)}
+            self.assertTrue(mod.reconcile(a, b, **opts)['passed'])
+            b.write_text(f'id\tv\n1\t{n+1}\n', encoding='utf-8')
+            result = mod.reconcile(a, b, **opts)
+            self.assertFalse(result['passed'])
+            self.assertEqual(Decimal(result['sums']['v']['diff']), -1)
+            self.assertTrue(mod.reconcile(a, b, tolerance=1, **opts)['passed'])
+
+    def test_profile_precision_and_row_identity(self):
+        mod = _load('profile_patch', SKILLS_DIR / 'data-analysis' / 'scripts' / 'profile_csv.py')
+        n = 123456789012345678901234567890123456789012345678901234567890
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'data.csv'
+            p.write_text(f'v\n{n}\n{n+4}\n', encoding='utf-8')
+            stats = mod.profile(p, deep=True)['columns'][0]['numeric']
+            for key, expected in [('mean', n+2), ('median', n+2), ('q1', n+1), ('q3', n+3), ('iqr', 2)]:
+                self.assertEqual(Decimal(stats[key]), Decimal(expected), key)
+            p.write_text('x,y\na,b\x1fc\na\x1fb,c\na,b\x1fc\n', encoding='utf-8')
+            self.assertEqual(mod.profile(p)['duplicate_rows_in_sample'], 1)
+            mod.IN_MEM_ROW_CAP = 1
+            self.assertEqual(mod.profile(p)['duplicate_rows_in_sample'], 1)
+            p.write_text('v\n1e1001\n', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                mod.profile(p, deep=True)
+
+    def test_group_statistics_and_missing_kpi(self):
+        mod = _load('analyze_patch', SKILLS_DIR / 'python-analysis' / 'scripts' / 'analyze_csv.py')
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'data.csv'
+            n = 9007199254740992
+            p.write_text(f'g,m\nA,{n}\nA,{n+1}\nB,{n+2}\nB,{n+3}\n', encoding='utf-8')
+            result = mod.compare_groups(p, group_col='g', group_a='A', group_b='B', metric='m')
+            self.assertEqual(result['mean_diff_a_minus_b'], -2)
+            self.assertEqual(result['mann_whitney_u_min'], 0)
+            self.assertAlmostEqual(result['welch_t'], -2.8284, places=4)
+            self.assertEqual(result['group_a']['median_exact'], '9007199254740992.5')
+            n = 10**60
+            p.write_text(f'x,y\n{n},1\n{n+1},2\n{n+2},3\n', encoding='utf-8')
+            result = mod.correlate(p, col_x='x', col_y='y')
+            self.assertEqual(result['pearson_r'], 1.0)
+            self.assertEqual(result['spearman_rho'], 1.0)
+            p.write_text('g,m,d\nA,10,5\nA,,5\nB,10,5\n', encoding='utf-8')
+            groups = mod.grouped_kpi(p, group_by='g', metric='m', denominator='d')['groups']
+            self.assertIsNone(groups['A']['ratio'])
+            self.assertEqual(Decimal(groups['B']['ratio']), 2)
+            p.write_text('g,m\n,1\n(blank),2\n', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                mod.grouped_kpi(p, group_by='g', metric='m')
+
+    def test_sales_summary_exact_profit(self):
+        mod = _load('sales_summary_patch', SKILLS_DIR / 'python-analysis' / 'scripts' / 'sales_summary.py')
+        n = 123456789012345678901234567890123456789012345678901234567890
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'sales.csv'
+            p.write_text('order_id,date,region,product,revenue,cost\n'
+                         f'001,2026-01-01,North,A,{n},{n-1}\n'
+                         '001,2026-01-02,North,A,-5,-3\n'
+                         '002,2026-01-02,South,A,0,2\n', encoding='utf-8')
+            result = mod.summarize(p)
+            self.assertEqual(Decimal(result['overall']['profit']), -3)
+            self.assertEqual(result['overall']['orders'], 2)
+            self.assertIsNone(result['by_region']['South']['margin'])
+
+    @unittest.skipUnless(importlib.util.find_spec('xlsxwriter') and importlib.util.find_spec('openpyxl'),
+                         'Optional Excel packages not installed')
+    def test_excel_cached_kpis_and_hidden_chart_data(self):
+        from xml.etree import ElementTree as ET
+
+        import openpyxl
+
+        sales = _load('sales_workbook_patch', SKILLS_DIR / 'excel-analysis' / 'scripts' / 'sales_workbook.py')
+        conv = _load('csv_to_workbook_patch', SKILLS_DIR / 'excel-analysis' / 'scripts' / 'csv_to_workbook.py')
+        with tempfile.TemporaryDirectory() as d:
+            p, out = Path(d) / 'input.csv', Path(d) / 'sales.xlsx'
+            p.write_text('order_id,date,region,product,revenue,cost\n'
+                         '001,2026-01-01,North,A,100.01,40\n'
+                         '002,2026-01-02,North,A,-10.01,-5\n', encoding='utf-8')
+            sales.build(p, out)
+            wb = openpyxl.load_workbook(out, data_only=True)
+            try:
+                self.assertEqual(wb['Summary']['B5'].value, 55)
+                self.assertAlmostEqual(wb['Summary']['B6'].value, 55/90)
+            finally:
+                wb.close()
+            tiny = '0.' + '0' * 399 + '1'
+            p.write_text(f'id,tiny,n\n001,{tiny},12.34\n002,0,5.67\n', encoding='utf-8')
+            out = Path(d) / 'chart.xlsx'
+            report = conv.convert_csv_to_xlsx(p, out, chart=True)
+            self.assertEqual(report['columns']['tiny'], 'text')
+            with zipfile.ZipFile(out) as zf:
+                chart = ET.fromstring(zf.read('xl/charts/chart1.xml'))
+            visible = chart.find('.//{http://schemas.openxmlformats.org/drawingml/2006/chart}plotVisOnly')
+            self.assertTrue(visible is None or visible.get('val') in ('0', 'false'))
+            wb = openpyxl.load_workbook(out)
+            try:
+                self.assertEqual(wb['Data']['B2'].value, tiny)
+                self.assertEqual(wb['Data']['A2'].value, '001')
+            finally:
+                wb.close()
+
+
 if __name__ == '__main__':
     unittest.main()

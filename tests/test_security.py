@@ -327,5 +327,118 @@ class SecurityTests(unittest.TestCase):
                 validate_pbip_mod.validate_pbip(malformed_dax)
 
 
+class PatchSecurityRegressionTests(unittest.TestCase):
+    def test_sqlite_heap_limit_isolation(self):
+        # A fresh interpreter avoids masking process-wide changes by earlier tests.
+        import subprocess
+
+        code = """
+import importlib.util
+import sqlite3
+import tempfile
+from contextlib import closing
+from pathlib import Path
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+skills = Path('.agents/skills')
+runner = load('runner', skills / 'sql-analysis/scripts/sqlite_readonly.py')
+reconcile = load('reconcile', skills / 'data-analysis/scripts/reconcile.py')
+with tempfile.TemporaryDirectory() as d:
+    p = Path(d) / 'test.db'
+    with closing(sqlite3.connect(p)) as db:
+        db.execute('CREATE TABLE t(x INTEGER)')
+        db.execute('INSERT INTO t VALUES (1)')
+        db.commit()
+        before = db.execute('PRAGMA hard_heap_limit').fetchone()[0]
+        assert runner.query(p, 'SELECT x FROM t')['rows'] == [(1,)]
+        assert db.execute('PRAGMA hard_heap_limit').fetchone()[0] == before
+        result = reconcile.reconcile(p, p, sql_a='SELECT x FROM t',
+                                     sql_b='SELECT x FROM t', sum_cols=('x',))
+        assert result['passed'], result
+        assert db.execute('PRAGMA hard_heap_limit').fetchone()[0] == before
+"""
+        proc = subprocess.run([sys.executable, '-c', code], cwd=ROOT,
+                              capture_output=True, text=True, timeout=30, check=False)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_sqlite_result_byte_budget(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'test.db'
+            db = sqlite3.connect(p)
+            try:
+                db.execute('CREATE TABLE t(x INTEGER)')
+                db.executemany('INSERT INTO t VALUES (?)', [(1,), (2,)])
+                db.commit()
+            finally:
+                db.close()
+            with mock.patch.object(sqlite_mod, 'MAX_RESULT_BYTES', 8):
+                with self.assertRaisesRegex(ValueError, 'byte budget'):
+                    sqlite_mod.query(p, 'SELECT x FROM t ORDER BY x')
+                res = sqlite_mod.query(p, 'SELECT x FROM t ORDER BY x', limit=1)
+                self.assertEqual(res['rows'], [(1,)])
+                self.assertTrue(res['truncated'])
+
+    def test_workbook_xml_encoding_and_relationship_guards(self):
+        # Harmless DTD fixtures verify parser policy without entity expansion.
+        payloads = (
+            b'<!DOCTYPE root><root/>',
+            '<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE root><root/>'.encode('utf-16'),
+            b' ' * 65_532 + b'<!DOCTYPE root><root/>',
+        )
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'fixture.xlsx'
+            for member in ('xl/workbook.xml', 'xl/_rels/workbook.xml.rels'):
+                for body in payloads:
+                    with self.subTest(member=member, length=len(body)):
+                        with zipfile.ZipFile(p, 'w') as zf:
+                            zf.writestr(member, body)
+                        with self.assertRaisesRegex(ValueError, 'DTD'):
+                            inspect_wb_mod.inspect_workbook(p, engine='stdlib')
+                        with self.assertRaisesRegex(ValueError, 'DTD'):
+                            reconcile_mod._validate_xlsx_archive(p)
+            with zipfile.ZipFile(p, 'w') as zf:
+                zf.writestr('xl/workbook.xml', b'<root>')
+            with self.assertRaisesRegex(ValueError, 'Invalid XML'):
+                inspect_wb_mod.inspect_workbook(p, engine='stdlib')
+            with self.assertRaisesRegex(ValueError, 'Invalid XML'):
+                reconcile_mod._validate_xlsx_archive(p)
+            with zipfile.ZipFile(p, 'w') as zf:
+                zf.writestr('xl/workbook.xml',
+                            '<?xml version="1.0" encoding="UTF-16"?><root/>'.encode('utf-16'))
+            with zipfile.ZipFile(p) as zf:
+                inspect_wb_mod._validate_archive(zf)
+            reconcile_mod._validate_xlsx_archive(p)
+
+    @unittest.skipUnless(importlib.util.find_spec('duckdb'), 'optional duckdb not installed')
+    def test_duckdb_explicit_file_allowlist(self):
+        with tempfile.TemporaryDirectory() as d:
+            approved = Path(d) / 'approved.csv'
+            other = Path(d) / 'other.csv'
+            approved.write_text('n\n7\n', encoding='utf-8')
+            other.write_text('n\n42\n', encoding='utf-8')
+            sql = 'SELECT n FROM read_csv_auto(?)'
+            with self.assertRaises(ValueError):
+                duckdb_mod.query(sql, params=[approved.as_posix()])
+            with self.assertRaises(ValueError):
+                duckdb_mod.query(sql, params=[approved.as_posix()], allow_local_files=True)
+            options = {'allow_local_files': True, 'allowed_paths': [approved]}
+            self.assertEqual(duckdb_mod.query(sql, params=[approved.as_posix()], **options)['rows'], [[7]])
+            with self.assertRaises(ValueError):
+                duckdb_mod.query(sql, params=[other.as_posix()], **options)
+            with self.assertRaises(ValueError):
+                duckdb_mod.query('SELECT 1', allow_local_files=True, allowed_paths=[Path(d)])
+            with self.assertRaises(ValueError):
+                duckdb_mod.query('SELECT 1', allowed_paths=[approved])
+            self.assertEqual(duckdb_mod.query('SELECT ? AS n', params=[7])['rows'], [[7]])
+            self.assertTrue(duckdb_mod.query('SELECT * FROM range(4)', limit=2)['truncated'])
+
+
 if __name__ == '__main__':
     unittest.main()
