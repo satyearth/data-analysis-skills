@@ -53,17 +53,17 @@ All five skills live once under [`.agents/skills/`](.agents/skills/) in standard
 
 ## Manual Installation
 
-### Git Clone or Direct `v1.0.1` Download
+### Git Clone or Direct `v1.0.2` Download
 
 First, get the files via **Git** or **direct ZIP download**:
 
 ```bash
-# Git clone (v1.0.1 release)
-git clone --branch v1.0.1 https://github.com/satyearth/data-analysis-skills.git
+# Git clone (v1.0.2 release)
+git clone --branch v1.0.2 https://github.com/satyearth/data-analysis-skills.git
 cd data-analysis-skills
 ```
 
-Without Git, download the [`v1.0.1` source ZIP](https://github.com/satyearth/data-analysis-skills/archive/refs/tags/v1.0.1.zip) from the [v1.0.1 Release](https://github.com/satyearth/data-analysis-skills/releases/tag/v1.0.1), unzip it, and open a terminal inside the extracted folder.
+Without Git, download the [`v1.0.2` source ZIP](https://github.com/satyearth/data-analysis-skills/archive/refs/tags/v1.0.2.zip) from the [v1.0.2 Release](https://github.com/satyearth/data-analysis-skills/releases/tag/v1.0.2), unzip it, and open a terminal inside the extracted folder.
 
 Next, copy the five skill folders from `.agents/skills/` to your chosen destination path from the compatibility table above:
 

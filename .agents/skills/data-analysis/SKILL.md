@@ -4,7 +4,7 @@ description: Plan and validate end-to-end data analysis, EDA, statistics, busine
 license: MIT
 compatibility: No required runtime dependencies or paid APIs. Python 3.10+ is optional for local helper scripts; sibling skills are optional.
 metadata:
-  version: "1.0.1"
+  version: "1.0.2"
 ---
 
 # Data Analysis

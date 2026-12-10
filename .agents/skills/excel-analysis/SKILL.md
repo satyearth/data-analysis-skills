@@ -4,7 +4,7 @@ description: Create, inspect, clean and validate Excel workbooks, spreadsheets, 
 license: MIT
 compatibility: No required runtime dependencies or paid APIs. Python 3.10+ and XlsxWriter/openpyxl are optional for local helpers; Excel Desktop is needed for native recalculation, PivotTables, and Power Query refresh.
 metadata:
-  version: "1.0.1"
+  version: "1.0.2"
 ---
 
 # Excel Analysis
