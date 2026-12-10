@@ -114,7 +114,7 @@ def _classify_value(val: str):
             if d.is_finite():
                 return 'decimal', d, None
         except InvalidOperation:
-            pass
+            return 'string', None, None
         return 'string', None, None
     if DATE_ISO_RE.match(val):
         try:
@@ -338,10 +338,8 @@ def profile(path, limit=10000, encoding='utf-8-sig', delimiter=',', deep=False, 
                         else:
                             st[0] += 1
                             st[1] = _decimal_add(st[1], num_val)
-                            if num_val < st[2]:
-                                st[2] = num_val
-                            if num_val > st[3]:
-                                st[3] = num_val
+                            st[2] = min(st[2], num_val)
+                            st[3] = max(st[3], num_val)
                             if num_val == 0:
                                 st[4] += 1
                             elif num_val < 0:
@@ -359,10 +357,8 @@ def profile(path, limit=10000, encoding='utf-8-sig', delimiter=',', deep=False, 
                         if db is None:
                             date_bounds[i] = [iso_val, iso_val]
                         else:
-                            if iso_val < db[0]:
-                                db[0] = iso_val
-                            if iso_val > db[1]:
-                                db[1] = iso_val
+                            db[0] = min(db[0], iso_val)
+                            db[1] = max(db[1], iso_val)
 
                 tracker.add_row(row_hash, col_hash_pairs)
 
