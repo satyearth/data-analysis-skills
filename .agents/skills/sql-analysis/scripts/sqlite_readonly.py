@@ -9,6 +9,8 @@ from pathlib import Path
 MAX_LIMIT = 10_000
 MAX_SECONDS = 60.0
 MAX_SQL_BYTES = 1_048_576
+MAX_VALUE_BYTES = 8 * 1024 * 1024
+MAX_RESULT_BYTES = 32 * 1024 * 1024
 BLOCKED_FUNCTIONS = frozenset({
     'load_extension',
     'writefile',
@@ -60,7 +62,15 @@ def query(path, sql, params=(), limit=1000, seconds=5, allowed_root=None):
         db.execute('PRAGMA temp_store=FILE')
         db.execute('PRAGMA cache_size=-16384')
         db.execute('PRAGMA mmap_size=0')
-        db.execute('PRAGMA hard_heap_limit=268435456')
+        # hard_heap_limit is process-wide and cannot be raised by its PRAGMA.
+        # Keep the standalone CLI cap, but never change the importing application's cap.
+        if __name__ == '__main__':
+            db.execute('PRAGMA hard_heap_limit=268435456')
+        # Python 3.11+ exposes per-connection SQLite limits; retain 3.10 compatibility.
+        if hasattr(db, 'setlimit'):
+            db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, min(
+                db.getlimit(sqlite3.SQLITE_LIMIT_LENGTH), MAX_VALUE_BYTES
+            ))
         deadline = time.monotonic() + seconds
         db.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
 
@@ -81,15 +91,29 @@ def query(path, sql, params=(), limit=1000, seconds=5, allowed_root=None):
         cols = [x[0] for x in cur.description]
         if any(not c for c in cols) or len({c.casefold() for c in cols}) != len(cols):
             raise ValueError('SQLite query returned missing or duplicate column names')
-        rows = cur.fetchmany(limit + 1)
-        for row in rows:
+        rows = []
+        result_bytes = 0
+        truncated = False
+        for row in cur:
+            if len(rows) >= limit:
+                truncated = True
+                break
             for value in row:
                 if isinstance(value, float) and not math.isfinite(value):
                     raise ValueError('SQLite result contains a nonfinite numeric value')
+                size = len(value.encode('utf-8')) if isinstance(value, str) else (
+                    len(value) if isinstance(value, bytes) else 8
+                )
+                if size > MAX_VALUE_BYTES:
+                    raise ValueError('SQLite result value exceeds supported byte limit')
+                result_bytes += size
+                if result_bytes > MAX_RESULT_BYTES:
+                    raise ValueError('SQLite result exceeds supported byte budget')
+            rows.append(row)
         return {
             'columns': cols,
-            'rows': rows[:limit],
-            'truncated': len(rows) > limit,
+            'rows': rows,
+            'truncated': truncated,
         }
     finally:
         db.close()

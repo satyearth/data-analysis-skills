@@ -16,6 +16,8 @@ MAX_LIMIT = 1_000_000
 MAX_FULL_ROWS = 2_000_000
 MAX_CELLS = 20_000_000
 MAX_FIELD_SIZE = 1_048_576
+MAX_DECIMAL_DIGITS = 1000
+MAX_DECIMAL_EXPONENT = 1000
 IN_MEM_ROW_CAP = 50_000
 IN_MEM_COL_CAP = 10_000
 MAX_CACHE_PER_COL = 4_096
@@ -66,7 +68,7 @@ def _decimal_add(a: Decimal, b: Decimal) -> Decimal:
 
 
 def _decimal_sub(a: Decimal, b: Decimal) -> Decimal:
-    return _decimal_add(a, -b)
+    return _decimal_add(a, b.copy_negate())
 
 
 def _decimal_mul(a: Decimal, b: Decimal) -> Decimal:
@@ -77,7 +79,8 @@ def _decimal_mul(a: Decimal, b: Decimal) -> Decimal:
 
 def _decimal_div(a: Decimal, b: Decimal) -> Decimal:
     with localcontext() as ctx:
-        ctx.prec = 50
+        ctx.prec = max(50, len(a.as_tuple().digits) + len(b.as_tuple().digits) + 10,
+                       a.adjusted() - b.adjusted() + 20)
         return a / b
 
 
@@ -98,6 +101,16 @@ def _percentile(sorted_vals, pct: Decimal) -> Decimal:
     return _decimal_add(sorted_vals[lo], _decimal_mul(_decimal_sub(sorted_vals[hi], sorted_vals[lo]), frac))
 
 
+def _bounded_decimal(val: str) -> Decimal:
+    if len(val) > 4096:
+        raise ValueError('Numeric input exceeds supported length for deep profiling')
+    d = Decimal(val)
+    if (not d.is_finite() or len(d.as_tuple().digits) > MAX_DECIMAL_DIGITS
+            or abs(d.as_tuple().exponent) > MAX_DECIMAL_EXPONENT):
+        raise ValueError('Numeric precision or exponent exceeds supported limit for deep profiling')
+    return d
+
+
 def _classify_value(val: str):
     """Classify a stripped non-blank, non-sentinel token without leaking raw values."""
     low = val.lower()
@@ -105,12 +118,12 @@ def _classify_value(val: str):
         return 'boolean', None, None
     if INT_RE.match(val):
         try:
-            return 'integer', Decimal(val), None
+            return 'integer', _bounded_decimal(val), None
         except InvalidOperation:
             return 'string', None, None
     if DEC_RE.match(val):
         try:
-            d = Decimal(val)
+            d = _bounded_decimal(val)
             if d.is_finite():
                 return 'decimal', d, None
         except InvalidOperation:
@@ -269,6 +282,8 @@ def profile(path, limit=10000, encoding='utf-8-sig', delimiter=',', deep=False, 
                 raise ValueError('Missing, empty or duplicate headers')
             headers = normalized
             n_cols = len(headers)
+            if n_cols > MAX_CELLS:
+                raise ValueError('CSV column count exceeds profiling cell budget')
             missing = Counter()
             tracker = _DistinctTracker(n_cols)
             count = 0
@@ -294,7 +309,7 @@ def profile(path, limit=10000, encoding='utf-8-sig', delimiter=',', deep=False, 
                 if len(row) != n_cols:
                     raise ValueError(f'Invalid row width near line {reader.line_num}')
                 count += 1
-                row_hash = _digest8('\x1f'.join(row))
+                row_hash = _digest8(json.dumps(row, ensure_ascii=True, separators=(',', ':')))
                 col_hash_pairs = []
 
                 for i, value in enumerate(row):

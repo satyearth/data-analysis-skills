@@ -129,6 +129,14 @@ python .agents/skills/excel-analysis/scripts/csv_to_workbook.py examples/case_st
 python .agents/skills/excel-analysis/scripts/inspect_workbook.py retail.xlsx
 ```
 
+For reviewed DuckDB SQL that reads a local CSV or Parquet file, pass both `--allow-local-files` and `--allow-path` (repeat `--allow-path` for each approved regular file). For example, with a reviewed `query.sql` that reads `examples/sales.csv`:
+
+```bash
+python .agents/skills/python-analysis/scripts/duckdb_query.py query.sql --allow-local-files --allow-path examples/sales.csv
+```
+
+For Python calls, use `allow_local_files=True, allowed_paths=[path]`. External access remains disabled apart from approved files; file access requires a DuckDB version supporting `allowed_paths`. Use reviewed SQL and trusted local databases, not this helper as an untrusted SQL sandbox.
+
 ## Optional Dependencies
 
 - **Skill instructions only:** No Python dependencies required.
@@ -150,6 +158,10 @@ python .agents/skills/excel-analysis/scripts/inspect_workbook.py retail.xlsx
 - **Practical limitations:**
   - Generated `.xlsx` formulas are stored un-recalculated until opened in Excel or LibreOffice Calc; PivotTables and Power Query refreshes require Microsoft Excel Desktop.
   - [`validate_pbip.py`](.agents/skills/power-bi-analysis/scripts/validate_pbip.py) checks static text structure only ([`examples/pbip_sales/`](examples/pbip_sales/) has no loaded data partitions); visual rendering, refresh, DAX evaluation, and RLS require Power BI Desktop on Windows.
+  - `reconcile.py` defaults to comma for CSV and tab for TSV; an explicit `--delimiter` overrides that default. `analyze_csv.py` returns a null grouped ratio when any numerator or denominator is missing or the denominator total is zero; ambiguous empty and literal `(blank)` group labels must be disambiguated first.
+  - Deep profiling, grouped statistics, and sales summary helpers reject numeric values outside their documented-in-code precision and exponent bounds (1,000 coefficient digits and absolute exponent 1,000). Decimal ratios and statistical outputs can be rounded; they are not arbitrary-precision guarantees.
+  - The sample `sales_workbook.py` rejects individual amounts above 999999999999.99 in magnitude and revenue, cost or profit totals above 9999999999999.99. These are supported cent-precision bounds, not guarantees of exact Excel binary floating-point recalculation.
+  - `sqlite_readonly.py` limits returned values to 8 MiB each and the returned payload budget to 32 MiB (not total process memory); Python 3.11+ also applies a connection length limit. The standalone SQLite CLIs apply the 256 MiB heap cap; importing the helpers does not change the application's process-wide SQLite heap limit.
   - Script input/read-only guardrails reduce risks in the bundled scripts themselves; they are not an OS sandbox, and your AI host sends read workspace context to its configured model provider.
 
 ## Local Test Check & License

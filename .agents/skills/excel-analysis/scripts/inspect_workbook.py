@@ -8,6 +8,7 @@ import stat
 import zipfile
 from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree as ET
+from xml.parsers import expat
 
 MAX_ZIP_ENTRIES = 2_000
 MAX_MEMBER_BYTES = 15 * 1024 * 1024
@@ -20,11 +21,17 @@ MAIN_NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 
 
+def _reject_xml_doctype(*_args):
+    raise ValueError('Unsafe XML DTD declaration in workbook archive')
+
+
+class _SafeTreeBuilder(ET.TreeBuilder):
+    def doctype(self, name, pubid, system):
+        _reject_xml_doctype(name, pubid, system)
+
+
 def _safe_xml(data: bytes) -> ET.Element:
-    head = data[:65_536].upper()
-    if b'<!DOCTYPE' in head or b'<!ENTITY' in head:
-        raise ValueError('Unsafe XML DTD/ENTITY declaration detected in workbook archive')
-    return ET.fromstring(data)
+    return ET.fromstring(data, parser=ET.XMLParser(target=_SafeTreeBuilder()))
 
 
 def _validate_archive(zf: zipfile.ZipFile) -> None:
@@ -48,19 +55,28 @@ def _validate_archive(zf: zipfile.ZipFile) -> None:
             raise ValueError(f'Archive member "{name}" exceeds {MAX_MEMBER_BYTES} byte limit')
         if info.compress_size > 0 and info.file_size / info.compress_size > MAX_ZIP_RATIO:
             raise ValueError(f'Suspicious zip compression ratio on "{name}"')
-        with zf.open(info, 'r') as src:
-            member_total = 0
-            while True:
-                chunk = src.read(65_536)
-                if not chunk:
-                    break
-                member_total += len(chunk)
-                total += len(chunk)
-                if member_total > MAX_MEMBER_BYTES or total > MAX_TOTAL_UNCOMPRESSED:
-                    raise ValueError('Archive size exceeds bounded read limit')
-                head = chunk[:65_536].upper()
-                if name.lower().endswith('.xml') and (b'<!DOCTYPE' in head or b'<!ENTITY' in head):
-                    raise ValueError(f'Unsafe XML DTD declaration in "{name}"')
+        parser = None
+        if name.lower().endswith(('.xml', '.rels')):
+            parser = expat.ParserCreate()
+            parser.StartDoctypeDeclHandler = _reject_xml_doctype
+            parser.ExternalEntityRefHandler = lambda *_args: 0
+        try:
+            with zf.open(info, 'r') as src:
+                member_total = 0
+                while True:
+                    chunk = src.read(65_536)
+                    if not chunk:
+                        break
+                    member_total += len(chunk)
+                    total += len(chunk)
+                    if member_total > MAX_MEMBER_BYTES or total > MAX_TOTAL_UNCOMPRESSED:
+                        raise ValueError('Archive size exceeds bounded read limit')
+                    if parser is not None:
+                        parser.Parse(chunk, False)
+                if parser is not None:
+                    parser.Parse(b'', True)
+        except expat.ExpatError as exc:
+            raise ValueError(f'Invalid XML in "{name}": {exc}') from exc
 
 
 def _read_zip_member(zf: zipfile.ZipFile, name: str, total_budget: list[int]) -> bytes:

@@ -10,6 +10,8 @@ from pathlib import Path
 
 MAX_ROWS = 2_000_000
 MAX_FIELD_SIZE = 1_048_576
+MAX_DECIMAL_DIGITS = 1000
+MAX_DECIMAL_EXPONENT = 1000
 
 
 def _decimal_add(a: Decimal, b: Decimal) -> Decimal:
@@ -21,13 +23,21 @@ def _decimal_add(a: Decimal, b: Decimal) -> Decimal:
 
 
 def _decimal_sub(a: Decimal, b: Decimal) -> Decimal:
-    return _decimal_add(a, -b)
+    return _decimal_add(a, b.copy_negate())
 
 
 def _decimal_div(a: Decimal, b: Decimal) -> Decimal:
     with localcontext() as ctx:
-        ctx.prec = 50
+        ctx.prec = max(50, len(a.as_tuple().digits) + len(b.as_tuple().digits) + 10)
         return a / b
+
+
+def _validate_amount(value: Decimal) -> None:
+    if not value.is_finite():
+        raise ValueError('Nonfinite amount')
+    if (len(value.as_tuple().digits) > MAX_DECIMAL_DIGITS
+            or abs(value.as_tuple().exponent) > MAX_DECIMAL_EXPONENT):
+        raise ValueError('Amount precision or exponent exceeds supported limit')
 
 
 def _id_digest(order_id: str) -> bytes:
@@ -66,10 +76,12 @@ def summarize(path, max_rows=MAX_ROWS):
                 if None in row or any(v is None for v in row.values()) or any(row[k] is None or not row[k].strip() for k in required):
                     raise ValueError(f'Invalid row {r.line_num}')
                 date.fromisoformat(row['date'])
+                if any(len(row[k].strip()) > 4096 for k in ('revenue', 'cost')):
+                    raise ValueError('Amount exceeds supported input length')
                 rev = Decimal(row['revenue'])
                 c = Decimal(row['cost'])
-                if not rev.is_finite() or not c.is_finite():
-                    raise ValueError('Nonfinite amount')
+                _validate_amount(rev)
+                _validate_amount(c)
                 count += 1
                 revenue = _decimal_add(revenue, rev)
                 cost = _decimal_add(cost, c)
@@ -83,12 +95,13 @@ def summarize(path, max_rows=MAX_ROWS):
         csv.field_size_limit(prev_limit)
 
     def metrics(r_val, c_val, o_set):
+        profit = _decimal_sub(r_val, c_val)
         return {
             'revenue': str(r_val),
             'cost': str(c_val),
-            'profit': str(_decimal_sub(r_val, c_val)),
+            'profit': str(profit),
             'orders': len(o_set),
-            'margin': str(_decimal_div(_decimal_sub(r_val, c_val), r_val)) if r_val else None,
+            'margin': str(_decimal_div(profit, r_val)) if r_val else None,
         }
 
     return {

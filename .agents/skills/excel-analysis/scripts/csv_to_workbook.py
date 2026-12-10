@@ -32,12 +32,17 @@ def _safe_header(header: str, index: int) -> str:
 
 
 def _check_write(result, context: str) -> None:
-    if result == -1:
-        raise OSError(f'XlsxWriter failed while {context}')
+    if isinstance(result, int) and result < 0:
+        raise OSError(f'XlsxWriter failed while {context} (code {result})')
 
 
 def _excel_safe_decimal(value: Decimal) -> bool:
-    return value.is_finite() and len(value.as_tuple().digits) <= 15
+    # Keep nonzero values outside Excel's normal numeric range as text.
+    return (
+        value.is_finite()
+        and len(value.as_tuple().digits) <= 15
+        and (value == 0 or Decimal('2.2250738585072e-308') <= value.copy_abs() <= Decimal('9.99999999999999e307'))
+    )
 
 
 def _escape_structured_col(col: str) -> str:
@@ -123,6 +128,8 @@ def convert_csv_to_xlsx(source, destination, *, table_name='InputData', encoding
             raw_headers = next(reader, None)
             if not raw_headers:
                 raise ValueError('CSV has no header row')
+            if len(raw_headers) > MAX_COLUMNS:
+                raise ValueError(f'CSV exceeds Excel worksheet column limit ({MAX_COLUMNS:,})')
             headers = [_safe_header(h, i) for i, h in enumerate(raw_headers)]
             if len(set(headers)) != len(headers) or len({h.casefold() for h in headers}) != len(headers):
                 raise ValueError('Duplicate column headers are not allowed')
@@ -142,8 +149,6 @@ def convert_csv_to_xlsx(source, destination, *, table_name='InputData', encoding
     kinds = _infer_column_kinds(headers, rows)
     n_rows = len(rows)
     n_cols = len(headers)
-    if n_cols > MAX_COLUMNS:
-        raise ValueError(f'CSV exceeds Excel worksheet column limit ({MAX_COLUMNS:,})')
 
     with dest.open('xb') as stream:
         try:
@@ -212,6 +217,7 @@ def convert_csv_to_xlsx(source, destination, *, table_name='InputData', encoding
 
                 if chart and numeric_summary_rows:
                     col_chart = wb.add_chart({'type': 'column'})
+                    col_chart.show_hidden_data()
                     helper_start = 3
                     for chart_row, summary_row in enumerate(numeric_summary_rows, helper_start):
                         col_name = headers[summary_row - 4]

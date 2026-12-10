@@ -12,6 +12,7 @@ import zipfile
 from collections import Counter, defaultdict
 from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path, PurePosixPath
+from xml.parsers import expat
 
 DEFAULT_MAX_ROWS = 1_000_000
 HARD_MAX_ROWS = 5_000_000
@@ -54,7 +55,7 @@ def _decimal_add(a: Decimal, b: Decimal) -> Decimal:
 
 
 def _decimal_sub(a: Decimal, b: Decimal) -> Decimal:
-    return _decimal_add(a, -b)
+    return _decimal_add(a, b.copy_negate())
 
 
 def _json_no_duplicates(pairs):
@@ -112,16 +113,19 @@ def _parse_decimal(raw, col: str, row_idx: int) -> Decimal:
     return d
 
 
-def _iter_csv(path: Path, encoding='utf-8-sig', delimiter=',', max_rows=DEFAULT_MAX_ROWS):
-    if delimiter in ('\\t', 'tab'):
+def _iter_csv(path: Path, encoding='utf-8-sig', delimiter=None, max_rows=DEFAULT_MAX_ROWS):
+    default_delimiter = '\t' if path.suffix.lower() == '.tsv' else ','
+    if delimiter is None:
+        delim = default_delimiter
+    elif delimiter in ('\\t', 'tab'):
         delim = '\t'
     elif delimiter == 'auto':
         with path.open(encoding=encoding, newline='') as f:
             sample = f.read(16_384)
         try:
-            delim = csv.Sniffer().sniff(sample, delimiters=',;\t|').delimiter if sample.strip() else ','
+            delim = csv.Sniffer().sniff(sample, delimiters=',;\t|').delimiter if sample.strip() else default_delimiter
         except csv.Error:
-            delim = ','
+            delim = default_delimiter
     else:
         delim = delimiter
 
@@ -198,7 +202,9 @@ def _iter_sqlite(path: Path, sql: str, max_rows=DEFAULT_MAX_ROWS, seconds=30.0):
         db.execute('PRAGMA temp_store=FILE')
         db.execute('PRAGMA cache_size=-16384')
         db.execute('PRAGMA mmap_size=0')
-        db.execute('PRAGMA hard_heap_limit=268435456')
+        # This SQLite limit is process-wide; only set it in the standalone CLI.
+        if __name__ == '__main__':
+            db.execute('PRAGMA hard_heap_limit=268435456')
         deadline = time.monotonic() + seconds
         db.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
 
@@ -274,6 +280,10 @@ def _iter_xlsx(path: Path, sheet: str | None = None, max_rows=DEFAULT_MAX_ROWS):
         wb.close()
 
 
+def _reject_xml_doctype(*_args):
+    raise ValueError('Unsafe XML DTD declaration in workbook archive')
+
+
 def _validate_xlsx_archive(path: Path) -> None:
     """Apply bounded ZIP/XML safety checks before openpyxl parses an XLSX."""
     with zipfile.ZipFile(path, 'r') as zf:
@@ -297,21 +307,28 @@ def _validate_xlsx_archive(path: Path) -> None:
                 raise ValueError(f'Archive member "{name}" exceeds {MAX_MEMBER_BYTES} byte limit')
             if info.compress_size > 0 and info.file_size / info.compress_size > MAX_ZIP_RATIO:
                 raise ValueError(f'Suspicious zip compression ratio on "{name}"')
-            with zf.open(info, 'r') as src:
-                chunks = []
-                member_total = 0
-                while True:
-                    chunk = src.read(65_536)
-                    if not chunk:
-                        break
-                    member_total += len(chunk)
-                    total += len(chunk)
-                    if member_total > MAX_MEMBER_BYTES or total > MAX_TOTAL_UNCOMPRESSED:
-                        raise ValueError('Archive size exceeds bounded read limit')
-                    chunks.append(chunk)
-            head = b''.join(chunks)[:65_536].upper()
-            if name.lower().endswith('.xml') and (b'<!DOCTYPE' in head or b'<!ENTITY' in head):
-                raise ValueError(f'Unsafe XML DTD declaration in "{name}"')
+            parser = None
+            if name.lower().endswith(('.xml', '.rels')):
+                parser = expat.ParserCreate()
+                parser.StartDoctypeDeclHandler = _reject_xml_doctype
+                parser.ExternalEntityRefHandler = lambda *_args: 0
+            try:
+                with zf.open(info, 'r') as src:
+                    member_total = 0
+                    while True:
+                        chunk = src.read(65_536)
+                        if not chunk:
+                            break
+                        member_total += len(chunk)
+                        total += len(chunk)
+                        if member_total > MAX_MEMBER_BYTES or total > MAX_TOTAL_UNCOMPRESSED:
+                            raise ValueError('Archive size exceeds bounded read limit')
+                        if parser is not None:
+                            parser.Parse(chunk, False)
+                    if parser is not None:
+                        parser.Parse(b'', True)
+            except expat.ExpatError as exc:
+                raise ValueError(f'Invalid XML in "{name}": {exc}') from exc
 
 
 class _KeyReconciler:
@@ -414,7 +431,7 @@ def _stream_source(
     sql: str | None = None,
     sheet: str | None = None,
     encoding: str = 'utf-8-sig',
-    delimiter: str = ',',
+    delimiter: str | None = None,
     max_rows: int = DEFAULT_MAX_ROWS,
 ):
     resolved = Path(path).resolve(strict=True)
@@ -489,7 +506,7 @@ def reconcile(
     group_by=(),
     tolerance=Decimal(0),
     encoding='utf-8-sig',
-    delimiter=',',
+    delimiter=None,
     max_rows=DEFAULT_MAX_ROWS,
 ):
     """Compare row counts, Decimal sums, key uniqueness/overlap, nulls, and groups via bounded streaming."""
@@ -531,7 +548,7 @@ def reconcile(
         sums_report = {}
         for c in sum_cols:
             diff = _decimal_sub(a['sums'][c], b['sums'][c])
-            matched = abs(diff) <= tol
+            matched = diff.copy_abs() <= tol
             sums_report[c] = {
                 'source_a': str(a['sums'][c]),
                 'source_b': str(b['sums'][c]),
@@ -566,7 +583,7 @@ def reconcile(
                 for c in sum_cols:
                     da = a['group_sums'][g][c]
                     db_val = b['group_sums'][g][c]
-                    if abs(_decimal_sub(da, db_val)) > tol:
+                    if _decimal_sub(da, db_val).copy_abs() > tol:
                         sum_diffs[c] = {'source_a': str(da), 'source_b': str(db_val)}
                 if ra != rb or sum_diffs:
                     diffs.append({'group': list(g), 'rows_a': ra, 'rows_b': rb, 'sum_mismatches': sum_diffs})
@@ -622,7 +639,7 @@ def main():
     p.add_argument('--group-by', default='', help='Comma-separated grouping columns')
     p.add_argument('--tolerance', default='0', help='Decimal tolerance for sum comparisons')
     p.add_argument('--encoding', default='utf-8-sig', help='CSV encoding')
-    p.add_argument('--delimiter', default=',', help='CSV delimiter or "auto"')
+    p.add_argument('--delimiter', default=None, help='Delimiter (default: comma for CSV, tab for TSV) or "auto"')
     p.add_argument('--max-rows', type=int, default=DEFAULT_MAX_ROWS, help=f'Row cap (1..{HARD_MAX_ROWS:,})')
     p.add_argument('--fail-on-mismatch', action='store_true', help='Exit with status 2 if mismatches are found')
     a = p.parse_args()

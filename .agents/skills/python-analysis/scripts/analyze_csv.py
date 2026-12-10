@@ -5,11 +5,13 @@ import json
 import math
 import statistics
 from collections import defaultdict
-from decimal import Decimal, InvalidOperation, localcontext
+from decimal import Decimal, DecimalException, InvalidOperation, localcontext
 from pathlib import Path
 
 MAX_ROWS = 200_000
 MAX_FIELD_SIZE = 1_048_576
+MAX_DECIMAL_DIGITS = 1000
+MAX_DECIMAL_EXPONENT = 1000
 
 
 def _decimal_add(a: Decimal, b: Decimal) -> Decimal:
@@ -29,18 +31,13 @@ def _decimal_sum(values) -> Decimal:
 
 
 def _decimal_sub(a: Decimal, b: Decimal) -> Decimal:
-    return _decimal_add(a, -b)
-
-
-def _decimal_mul(a: Decimal, b: Decimal) -> Decimal:
-    with localcontext() as ctx:
-        ctx.prec = max(28, len(a.as_tuple().digits) + len(b.as_tuple().digits) + 2)
-        return a * b
+    return _decimal_add(a, b.copy_negate())
 
 
 def _decimal_div(a: Decimal, b: Decimal) -> Decimal:
     with localcontext() as ctx:
-        ctx.prec = 50
+        ctx.prec = max(50, len(a.as_tuple().digits) + len(b.as_tuple().digits) + 10,
+                       a.adjusted() - b.adjusted() + 20)
         return a / b
 
 
@@ -92,12 +89,17 @@ def _load_rows(path: Path, encoding='utf-8-sig', delimiter=','):
 
 
 def _to_decimal(val: str, col: str) -> Decimal:
+    cleaned = val.strip()
+    if len(cleaned) > 4096:
+        raise ValueError(f'Numeric input in column "{col}" exceeds length limit')
     try:
-        d = Decimal(val.strip())
+        d = Decimal(cleaned)
     except InvalidOperation as e:
         raise ValueError(f'Non-numeric value "{val}" in column "{col}"') from e
     if not d.is_finite():
         raise ValueError(f'Nonfinite value "{val}" in column "{col}"')
+    if len(d.as_tuple().digits) > MAX_DECIMAL_DIGITS or abs(d.as_tuple().exponent) > MAX_DECIMAL_EXPONENT:
+        raise ValueError(f'Numeric precision or exponent in column "{col}" exceeds supported limit')
     return d
 
 
@@ -120,37 +122,44 @@ def _pearson(xs: list[Decimal], ys: list[Decimal]) -> Decimal | None:
     n = len(xs)
     if n < 2:
         return None
-    sx = max(abs(x) for x in xs)
-    sy = max(abs(y) for y in ys)
+    dx = [_decimal_sub(x, xs[0]) for x in xs]
+    dy = [_decimal_sub(y, ys[0]) for y in ys]
+    sx = max(x.copy_abs() for x in dx)
+    sy = max(y.copy_abs() for y in dy)
     if sx == 0 or sy == 0:
         return None
-    nx = [_decimal_div(x, sx) for x in xs]
-    ny = [_decimal_div(y, sy) for y in ys]
-    mx = _decimal_div(_decimal_sum(nx), Decimal(n))
-    my = _decimal_div(_decimal_sum(ny), Decimal(n))
-    dx = [_decimal_sub(x, mx) for x in nx]
-    dy = [_decimal_sub(y, my) for y in ny]
-    ssx = _decimal_sum(_decimal_mul(x, x) for x in dx)
-    ssy = _decimal_sum(_decimal_mul(y, y) for y in dy)
-    if ssx == 0 or ssy == 0:
-        return None
-    cov = _decimal_sum(_decimal_mul(x, y) for x, y in zip(dx, dy, strict=True))
     with localcontext() as ctx:
         ctx.prec = 50
-        return cov / (ssx * ssy).sqrt()
+        nx = [x / sx for x in dx]
+        ny = [y / sy for y in dy]
+        mx = sum(nx, Decimal(0)) / n
+        my = sum(ny, Decimal(0)) / n
+        centered_x = [x - mx for x in nx]
+        centered_y = [y - my for y in ny]
+        ssx = sum((x * x for x in centered_x), Decimal(0))
+        ssy = sum((y * y for y in centered_y), Decimal(0))
+        if ssx == 0 or ssy == 0:
+            return None
+        cov = sum((x * y for x, y in zip(centered_x, centered_y, strict=True)), Decimal(0))
+        r = cov / (ssx * ssy).sqrt()
+        return max(Decimal(-1), min(Decimal(1), r))
 
 
 def grouped_kpi(path, *, group_by: str, metric: str, denominator: str | None = None, distinct_col: str | None = None) -> dict:
-    """Compute Decimal sum, count, mean, median, and zero-safe ratio by group."""
+    """Compute grouped metrics; ratio is null if any numerator or denominator is missing."""
     headers, rows = _load_rows(Path(path))
     for col in [c for c in (group_by, metric, denominator, distinct_col) if c]:
         if col not in headers:
             raise ValueError(f'Column "{col}" not found')
 
-    buckets = defaultdict(lambda: {'vals': [], 'denoms': [], 'distinct': set()})
+    buckets = defaultdict(lambda: {'vals': [], 'denoms': [], 'distinct': set(), 'row_count': 0})
+    raw_groups = {(row[group_by] or '').strip() for row in rows}
+    if '' in raw_groups and '(blank)' in raw_groups:
+        raise ValueError('Ambiguous group labels: empty group and literal (blank); rename the literal before analysis')
     for row in rows:
         g = (row[group_by] or '').strip() or '(blank)'
         data = buckets[g]
+        data['row_count'] += 1
         raw_m = (row[metric] or '').strip()
         if raw_m:
             data['vals'].append(_to_decimal(raw_m, metric))
@@ -178,7 +187,7 @@ def grouped_kpi(path, *, group_by: str, metric: str, denominator: str | None = N
             entry['denominator_sum'] = str(denom_sum)
             entry['ratio'] = (
                 str(_decimal_quantize(_decimal_div(total, denom_sum), Decimal('0.000001')))
-                if vals and denom_sum != 0
+                if len(vals) == len(data['denoms']) == data['row_count'] and denom_sum != 0
                 else None
             )
         if distinct_col:
@@ -194,60 +203,66 @@ def compare_groups(path, *, group_col: str, group_a: str, group_b: str, metric: 
         if col not in headers:
             raise ValueError(f'Column "{col}" not found')
 
-    xa, xb, xa_dec, xb_dec = [], [], [], []
+    if group_a == group_b:
+        raise ValueError('Comparison groups must be different')
+    xa, xb = [], []
     for row in rows:
         g = (row[group_col] or '').strip()
         raw = (row[metric] or '').strip()
-        if not raw:
+        if not raw or g not in (group_a, group_b):
             continue
-        val_dec = _to_decimal(raw, metric)
-        val = _finite_float(val_dec, metric)
-        if g == group_a:
-            xa.append(val)
-            xa_dec.append(val_dec)
-        elif g == group_b:
-            xb.append(val)
-            xb_dec.append(val_dec)
+        val = _to_decimal(raw, metric)
+        (xa if g == group_a else xb).append(val)
 
     if len(xa) < 2 or len(xb) < 2:
         raise ValueError('Each group needs at least 2 numeric observations')
 
-    ma, mb = statistics.mean(xa), statistics.mean(xb)
-    va, vb = statistics.variance(xa), statistics.variance(xb)
     na, nb = len(xa), len(xb)
-    se = math.sqrt((va / na) + (vb / nb))
-    welch_t = (ma - mb) / se if se > 0 else None
-    pooled_sd = math.sqrt(((na - 1) * va + (nb - 1) * vb) / (na + nb - 2))
-    cohens_d = (ma - mb) / pooled_sd if pooled_sd > 0 else None
-
     combined = xa + xb
+    # Enough precision to retain the full decimal span plus guard digits.
+    span = max(x.adjusted() for x in combined) - min(x.as_tuple().exponent for x in combined)
+    with localcontext() as ctx:
+        ctx.prec = max(50, span + 50)
+        ma, mb = statistics.mean(xa), statistics.mean(xb)
+        va, vb = statistics.variance(xa), statistics.variance(xb)
+        mean_diff = _decimal_sub(ma, mb)
+        se = (va / na + vb / nb).sqrt()
+        welch_t = mean_diff / se if se else None
+        pooled_sd = (((na - 1) * va + (nb - 1) * vb) / (na + nb - 2)).sqrt()
+        cohens_d = mean_diff / pooled_sd if pooled_sd else None
+        sd_a, sd_b = va.sqrt(), vb.sqrt()
+
     ranks = _ranks(combined)
     r1 = _decimal_sum(ranks[:na])
     u1 = _decimal_sub(r1, _decimal_div(Decimal(na * (na + 1)), Decimal(2)))
     u2 = _decimal_sub(Decimal(na * nb), u1)
+    median_a, median_b = _decimal_median(xa), _decimal_median(xb)
+
+    def report_number(value):
+        return round(_finite_float(value, metric), 4) if value is not None else None
 
     return {
         'metric': metric,
         'group_a': {
             'name': group_a,
             'n': na,
-            'mean': round(ma, 4),
-            'sd': round(math.sqrt(va), 4),
-            'median': round(statistics.median(xa), 4),
-            'median_exact': str(_decimal_median(xa_dec)),
+            'mean': report_number(ma),
+            'sd': report_number(sd_a),
+            'median': report_number(median_a),
+            'median_exact': str(median_a),
         },
         'group_b': {
             'name': group_b,
             'n': nb,
-            'mean': round(mb, 4),
-            'sd': round(math.sqrt(vb), 4),
-            'median': round(statistics.median(xb), 4),
-            'median_exact': str(_decimal_median(xb_dec)),
+            'mean': report_number(mb),
+            'sd': report_number(sd_b),
+            'median': report_number(median_b),
+            'median_exact': str(median_b),
         },
-        'mean_diff_a_minus_b': round(ma - mb, 4),
-        'welch_t': round(welch_t, 4) if welch_t is not None else None,
-        'cohens_d': round(cohens_d, 4) if cohens_d is not None else None,
-        'mann_whitney_u_min': round(float(min(u1, u2)), 4),
+        'mean_diff_a_minus_b': report_number(mean_diff),
+        'welch_t': report_number(welch_t),
+        'cohens_d': report_number(cohens_d),
+        'mann_whitney_u_min': report_number(min(u1, u2)),
     }
 
 
@@ -307,8 +322,8 @@ def main():
             res = compare_groups(a.csv, group_col=a.group_col, group_a=a.group_a, group_b=a.group_b, metric=a.metric)
         else:
             res = correlate(a.csv, col_x=a.x, col_y=a.y)
-        print(json.dumps(res, indent=2))
-    except (OSError, ValueError, csv.Error) as e:
+        print(json.dumps(res, indent=2, allow_nan=False))
+    except (OSError, ValueError, DecimalException, csv.Error) as e:
         p.exit(1, f'Error: {e}\n')
 
 

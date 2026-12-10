@@ -156,9 +156,14 @@ def query(
     limit: int = 1000,
     params=(),
     allow_local_files: bool = False,
+    allowed_paths=(),
     seconds: float = 5,
 ) -> dict:
-    """Execute a read-only SELECT/WITH query via local DuckDB when installed."""
+    """Run reviewed read-only SQL, with external access disabled except approved local files.
+
+    Local file reads require allow_local_files=True and explicit allowed_paths.
+    This is a guard for trusted local workflows, not an untrusted SQL sandbox.
+    """
     if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= MAX_LIMIT:
         raise ValueError(f'limit must be between 1 and {MAX_LIMIT}')
     if not isinstance(params, (list, tuple)):
@@ -168,6 +173,19 @@ def query(
     if not isinstance(seconds, (int, float)) or isinstance(seconds, bool) or not 0 < seconds <= MAX_SECONDS:
         raise ValueError(f'seconds must be between 0 and {MAX_SECONDS}')
     _validate_readonly_sql(sql)
+    if not isinstance(allowed_paths, (list, tuple)):
+        raise TypeError('allowed_paths must be a list or tuple of local file paths')
+    if allow_local_files != bool(allowed_paths):
+        raise ValueError('Local file access requires allow_local_files=True and explicit allowed_paths')
+    approved = []
+    for item in allowed_paths:
+        raw = str(item)
+        if '://' in raw or raw.startswith(('//', chr(92) * 2)):
+            raise ValueError('Remote and network paths are not supported')
+        resolved = Path(item).resolve(strict=True)
+        if not resolved.is_file() or str(resolved).startswith(('//', chr(92) * 2)):
+            raise ValueError('Approved paths must be regular local files')
+        approved.append(resolved.as_posix())
 
     try:
         import duckdb
@@ -191,7 +209,11 @@ def query(
         con.execute("SET autoload_known_extensions = false")
         con.execute("SET memory_limit = '512MB'")
         con.execute("SET threads = 2")
-        con.execute(f"SET enable_external_access = {'true' if allow_local_files else 'false'}")
+        if approved:
+            # SQL string literals, not interpolated unescaped path expressions.
+            literals = ', '.join("'" + p.replace("'", "''") + "'" for p in approved)
+            con.execute('SET allowed_paths = [' + literals + ']')
+        con.execute('SET enable_external_access = false')
         con.execute('SET lock_configuration = true')
         timer = threading.Timer(seconds, con.interrupt)
         timer.daemon = True
@@ -208,6 +230,7 @@ def query(
     finally:
         if timer is not None:
             timer.cancel()
+            timer.join()
         con.close()
 
 
@@ -224,7 +247,8 @@ def main():
     p.add_argument('--database', default=':memory:', help='Optional DuckDB file path or :memory:')
     p.add_argument('--params', default='[]', help='JSON array of bind parameters')
     p.add_argument('--limit', type=int, default=1000)
-    p.add_argument('--allow-local-files', action='store_true', help='Permit read_csv/read_parquet on local paths in reviewed SQL')
+    p.add_argument('--allow-local-files', action='store_true', help='Permit explicitly approved local files in reviewed SQL')
+    p.add_argument('--allow-path', action='append', default=[], help='Approved local file path; repeat for each file')
     p.add_argument('--seconds', type=float, default=5)
     a = p.parse_args()
     try:
@@ -241,6 +265,7 @@ def main():
             limit=a.limit,
             params=parsed_params,
             allow_local_files=a.allow_local_files,
+            allowed_paths=a.allow_path,
             seconds=a.seconds,
         )
         print(json.dumps(res, indent=2, default=str, allow_nan=False))

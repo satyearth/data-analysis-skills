@@ -4,7 +4,7 @@
 - **NumPy**: Vectorized arrays, linear algebra (`np.linalg`), matrix ops, broadcasting, seeded RNG (`np.random.default_rng(42)`).
 - **Pandas**: Medium in-memory tables (`< 1–2 GB`). Read with explicit `dtype={"id": "string"}`, `parse_dates`, `na_values`; prefer `.pipe()` / `.assign()`, `merge(..., validate="many_to_one")`, and `groupby(..., dropna=False)`.
 - **Polars**: Lazy columnar pipelines (`pl.scan_parquet(...)`, `pl.scan_csv(...)`) for multi-GB speed and low memory via predicate/projection pushdown.
-- **DuckDB**: In-process SQL over Parquet, CSV, Arrow, and SQLite (`scripts/duckdb_query.py`); ideal for large joins/windows without loading entire tables into RAM.
+- **DuckDB**: In-process SQL over Parquet, CSV, Arrow, and other supported sources; ideal for large joins/windows. The bundled `scripts/duckdb_query.py` helper disables external access by default. Reviewed local CSV/Parquet reads require `--allow-local-files --allow-path PATH` (repeat for each approved regular file), or `allow_local_files=True, allowed_paths=[path]` in Python, and a compatible DuckDB version with `allowed_paths`. The helper is not a general-purpose SQL sandbox.
 - **PyArrow**: Zero-copy Arrow tables, strict Parquet schemas (`pyarrow.parquet`), partitioned dataset filtering, and preserving exact types/nulls across Polars/DuckDB/pandas.
 - **Financial precision**: Never sum currency in binary float when exact reconciliation is required—use `decimal.Decimal` or integer minor units (`cents`).
 
