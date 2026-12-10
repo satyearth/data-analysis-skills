@@ -4,7 +4,7 @@ description: Write, review, optimize and validate SQL analytics queries, joins, 
 license: MIT
 compatibility: No required runtime dependencies or paid APIs. Python 3.10+ is optional for local linting and read-only SQLite helper scripts.
 metadata:
-  version: "1.0.2"
+  version: "1.0.3"
 ---
 
 # SQL Analysis

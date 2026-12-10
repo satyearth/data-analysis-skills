@@ -4,7 +4,7 @@ description: Perform reproducible Python data analysis, pandas, NumPy, Polars, D
 license: MIT
 compatibility: No required runtime dependencies or paid APIs. Python 3.10+ and data libraries are optional for local analysis scripts.
 metadata:
-  version: "1.0.2"
+  version: "1.0.3"
 ---
 
 # Python Analysis
