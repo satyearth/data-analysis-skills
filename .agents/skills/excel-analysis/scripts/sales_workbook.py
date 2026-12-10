@@ -2,12 +2,36 @@
 import argparse
 import csv
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 
 MAX_ROWS = 100_000
 MAX_FIELD_SIZE = 1_048_576
+MAX_TEXT_CHARS = 32_767
 FORMULA_PREFIXES = ('=', '+', '-', '@', '\t', '\r')
+
+
+def _decimal_add(a: Decimal, b: Decimal) -> Decimal:
+    min_exp = min(a.as_tuple().exponent, b.as_tuple().exponent)
+    max_adjusted = max(a.adjusted(), b.adjusted())
+    with localcontext() as ctx:
+        ctx.prec = max(28, max_adjusted - min_exp + 3)
+        return a + b
+
+
+def _decimal_sub(a: Decimal, b: Decimal) -> Decimal:
+    return _decimal_add(a, -b)
+
+
+def _decimal_div(a: Decimal, b: Decimal) -> Decimal:
+    with localcontext() as ctx:
+        ctx.prec = 50
+        return a / b
+
+
+def _check_write(result, context: str) -> None:
+    if result == -1:
+        raise OSError(f'XlsxWriter failed while {context}')
 
 
 def _validate_headers(cols):
@@ -40,10 +64,15 @@ def build(source, destination):
     try:
         with source.open(encoding='utf-8-sig', newline='') as f:
             reader = csv.DictReader(f, strict=True)
-            if not reader.fieldnames or not set(cols).issubset(reader.fieldnames) or len(set(reader.fieldnames)) != len(reader.fieldnames):
+            if (
+                not reader.fieldnames
+                or any(not h.strip() for h in reader.fieldnames)
+                or not set(cols).issubset(reader.fieldnames)
+                or len(set(reader.fieldnames)) != len(reader.fieldnames)
+            ):
                 raise ValueError('Invalid header')
             for r in reader:
-                if None in r or any(r[k] is None or not r[k].strip() for k in cols):
+                if None in r or any(v is None for v in r.values()) or any(r[k] is None or not r[k].strip() for k in cols):
                     raise ValueError(f'Invalid row {reader.line_num}')
                 amounts = [Decimal(r[k]) for k in cols[-2:]]
                 if any(not x.is_finite() or abs(x) > Decimal('999999999999.99') or x != x.quantize(Decimal('.01')) for x in amounts):
@@ -59,8 +88,11 @@ def build(source, destination):
 
     if not rows:
         raise ValueError('No records')
-    rev = sum((r[4] for r in rows), Decimal(0))
-    cost = sum((r[5] for r in rows), Decimal(0))
+    rev = Decimal(0)
+    cost = Decimal(0)
+    for row in rows:
+        rev = _decimal_add(rev, row[4])
+        cost = _decimal_add(cost, row[5])
 
     # Exclusive creation prevents accidental overwrite; remove partial output on failure.
     with destination.open('xb') as stream:
@@ -70,33 +102,34 @@ def build(source, destination):
                 overview = w.add_worksheet('Summary')
                 money = w.add_format({'num_format': '#,##0.00;[Red](#,##0.00);–'})
                 dates = w.add_format({'num_format': 'yyyy-mm-dd'})
-                pct = w.add_format({'num_format': '0.0%'})\
-                
+                pct = w.add_format({'num_format': '0.0%'})
                 title = w.add_format({'bold': True, 'font_size': 16, 'font_color': '#16697A'})
-                data.add_table(0, 0, len(rows), 5, {'name': 'SalesData', 'columns': [{'header': c} for c in cols], 'style': 'Table Style Medium 2'})
+                _check_write(data.add_table(0, 0, len(rows), 5, {'name': 'SalesData', 'columns': [{'header': c} for c in cols], 'style': 'Table Style Medium 2'}), 'adding Sales table')
                 for i, r in enumerate(rows, 1):
-                    data.write_string(i, 0, r[0])
-                    data.write_datetime(i, 1, datetime.combine(r[1], datetime.min.time()), dates)
-                    data.write_string(i, 2, r[2])
-                    data.write_string(i, 3, r[3])
-                    data.write_number(i, 4, float(r[4]), money)
-                    data.write_number(i, 5, float(r[5]), money)
-                data.set_column(0, 3, 17)
-                data.set_column(4, 5, 16)
-                data.freeze_panes(1, 0)
-                overview.write('A1', 'Sales summary', title)
-                overview.set_column('A:A', 22)
-                overview.set_column('B:B', 18)
+                    if len(r[0]) > MAX_TEXT_CHARS or len(r[2]) > MAX_TEXT_CHARS or len(r[3]) > MAX_TEXT_CHARS:
+                        raise ValueError(f'Cell text exceeds Excel limit ({MAX_TEXT_CHARS:,})')
+                    _check_write(data.write_string(i, 0, r[0]), 'writing order ID')
+                    _check_write(data.write_datetime(i, 1, datetime.combine(r[1], datetime.min.time()), dates), 'writing order date')
+                    _check_write(data.write_string(i, 2, r[2]), 'writing region')
+                    _check_write(data.write_string(i, 3, r[3]), 'writing product')
+                    _check_write(data.write_number(i, 4, float(r[4]), money), 'writing revenue')
+                    _check_write(data.write_number(i, 5, float(r[5]), money), 'writing cost')
+                _check_write(data.set_column(0, 3, 17), 'setting Sales text columns')
+                _check_write(data.set_column(4, 5, 16), 'setting Sales amount columns')
+                _check_write(data.freeze_panes(1, 0), 'freezing Sales panes')
+                _check_write(overview.write('A1', 'Sales summary', title), 'writing Summary title')
+                _check_write(overview.set_column('A:A', 22), 'setting Summary label column')
+                _check_write(overview.set_column('B:B', 18), 'setting Summary value column')
                 for i, (label, formula, value, fmt) in enumerate([
                     ('Net revenue', '=SUM(SalesData[revenue])', float(rev), money),
                     ('Cost', '=SUM(SalesData[cost])', float(cost), money),
-                    ('Gross profit', '=B3-B4', float(rev - cost), money),
-                    ('Gross margin', '=IF(B3=0,NA(),B5/B3)', float((rev - cost) / rev) if rev else '#N/A', pct),
+                    ('Gross profit', '=B3-B4', float(_decimal_sub(rev, cost)), money),
+                    ('Gross margin', '=IF(B3=0,NA(),B5/B3)', float(_decimal_div(_decimal_sub(rev, cost), rev)) if rev else '#N/A', pct),
                 ], 2):
-                    overview.write(i, 0, label)
-                    overview.write_formula(i, 1, formula, fmt, value)
-                overview.write('A8', 'Signed amounts; returns included.')
-                overview.write('A9', 'Currency not specified by input.')
+                    _check_write(overview.write(i, 0, label), f'writing {label} label')
+                    _check_write(overview.write_formula(i, 1, formula, fmt, value), f'writing {label} formula')
+                _check_write(overview.write('A8', 'Signed amounts; returns included.'), 'writing Summary note')
+                _check_write(overview.write('A9', 'Currency not specified by input.'), 'writing Summary currency note')
         except Exception:
             stream.close()
             destination.unlink(missing_ok=True)

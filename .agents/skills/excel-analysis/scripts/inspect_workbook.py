@@ -2,9 +2,11 @@
 import argparse
 import importlib.util
 import json
+import posixpath
 import re
+import stat
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree as ET
 
 MAX_ZIP_ENTRIES = 2_000
@@ -12,7 +14,6 @@ MAX_MEMBER_BYTES = 15 * 1024 * 1024
 MAX_TOTAL_UNCOMPRESSED = 50 * 1024 * 1024
 MAX_ZIP_RATIO = 200
 MAX_SCAN_CELLS = 500_000
-EXCEL_ERRORS = frozenset({'#DIV/0!', '#N/A', '#NAME?', '#NULL!', '#NUM!', '#REF!', '#VALUE!', '#SPILL!', '#CALC!'})
 VOLATILE_RE = re.compile(r'\b(INDIRECT|OFFSET|NOW|TODAY|RAND|RANDBETWEEN|INFO|CELL)\s*\(', re.IGNORECASE)
 EXT_REF_RE = re.compile(r'\[[^\]]+\.xls[xmb]?\]', re.IGNORECASE)
 MAIN_NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
@@ -20,10 +21,46 @@ REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 
 
 def _safe_xml(data: bytes) -> ET.Element:
-    head = data[:4096].upper()
+    head = data[:65_536].upper()
     if b'<!DOCTYPE' in head or b'<!ENTITY' in head:
         raise ValueError('Unsafe XML DTD/ENTITY declaration detected in workbook archive')
     return ET.fromstring(data)
+
+
+def _validate_archive(zf: zipfile.ZipFile) -> None:
+    infos = zf.infolist()
+    if len(infos) > MAX_ZIP_ENTRIES:
+        raise ValueError(f'Archive entry count exceeds {MAX_ZIP_ENTRIES}')
+    names = set()
+    total = 0
+    for info in infos:
+        name = info.filename
+        if not name or name in names:
+            raise ValueError(f'Duplicate archive member: {name}')
+        names.add(name)
+        normalized = name.replace('\\', '/')
+        pure = PurePosixPath(normalized)
+        if normalized.startswith('/') or '..' in pure.parts or any(':' in part for part in pure.parts):
+            raise ValueError(f'Unsafe archive member path: {name}')
+        if stat.S_ISLNK(info.external_attr >> 16):
+            raise ValueError(f'Archive symlink is not allowed: {name}')
+        if info.file_size > MAX_MEMBER_BYTES:
+            raise ValueError(f'Archive member "{name}" exceeds {MAX_MEMBER_BYTES} byte limit')
+        if info.compress_size > 0 and info.file_size / info.compress_size > MAX_ZIP_RATIO:
+            raise ValueError(f'Suspicious zip compression ratio on "{name}"')
+        with zf.open(info, 'r') as src:
+            member_total = 0
+            while True:
+                chunk = src.read(65_536)
+                if not chunk:
+                    break
+                member_total += len(chunk)
+                total += len(chunk)
+                if member_total > MAX_MEMBER_BYTES or total > MAX_TOTAL_UNCOMPRESSED:
+                    raise ValueError('Archive size exceeds bounded read limit')
+                head = chunk[:65_536].upper()
+                if name.lower().endswith('.xml') and (b'<!DOCTYPE' in head or b'<!ENTITY' in head):
+                    raise ValueError(f'Unsafe XML DTD declaration in "{name}"')
 
 
 def _read_zip_member(zf: zipfile.ZipFile, name: str, total_budget: list[int]) -> bytes:
@@ -50,12 +87,8 @@ def _read_zip_member(zf: zipfile.ZipFile, name: str, total_budget: list[int]) ->
 
 
 def _inspect_archive_metadata(zf: zipfile.ZipFile) -> dict:
+    _validate_archive(zf)
     names = zf.namelist()
-    if len(names) > MAX_ZIP_ENTRIES:
-        raise ValueError(f'Archive entry count exceeds {MAX_ZIP_ENTRIES}')
-    for n in names:
-        if '..' in Path(n).parts or n.startswith(('/', '\\')):
-            raise ValueError(f'Unsafe archive member path: {n}')
 
     budget = [0]
     external_links = sorted(n for n in names if n.startswith('xl/externalLinks/') and n.endswith('.xml'))
@@ -104,6 +137,7 @@ def _inspect_archive_metadata(zf: zipfile.ZipFile) -> dict:
 
 def _inspect_with_stdlib(path: Path, archive_meta: dict) -> dict:
     with zipfile.ZipFile(path, 'r') as zf:
+        _validate_archive(zf)
         names = set(zf.namelist())
         budget = [0]
         rels_map = {}
@@ -111,7 +145,12 @@ def _inspect_with_stdlib(path: Path, archive_meta: dict) -> dict:
             rel_root = _safe_xml(_read_zip_member(zf, 'xl/_rels/workbook.xml.rels', budget))
             for rel in rel_root:
                 rid = rel.attrib.get('Id', '')
-                target = rel.attrib.get('Target', '').lstrip('/')
+                if rel.attrib.get('TargetMode') == 'External':
+                    continue
+                target = rel.attrib.get('Target', '').replace('\\', '/').lstrip('/')
+                if '..' in PurePosixPath(target).parts or ':' in target.split('/', 1)[0]:
+                    raise ValueError(f'Unsafe relationship target: {target}')
+                target = posixpath.normpath(target)
                 if not target.startswith('xl/'):
                     target = f'xl/{target}'
                 rels_map[rid] = target
@@ -132,6 +171,7 @@ def _inspect_with_stdlib(path: Path, archive_meta: dict) -> dict:
             volatile_count = 0
             ext_formula_refs = 0
             error_cells = []
+            error_count = 0
             nonempty_cells = 0
             if target in names and not truncated:
                 sh_root = _safe_xml(_read_zip_member(zf, target, budget))
@@ -156,12 +196,20 @@ def _inspect_with_stdlib(path: Path, archive_meta: dict) -> dict:
                         nonempty_cells += 1
                         if ctype == 's' and v_el.text.isdigit():
                             idx = int(v_el.text)
-                            val_text = shared_strings[idx] if idx < len(shared_strings) else ''
+                            if idx >= len(shared_strings):
+                                raise ValueError(f'Invalid shared-string index in sheet "{sm["name"]}"')
+                            val_text = shared_strings[idx]
                         else:
                             val_text = v_el.text
                     elif f_el is not None:
                         nonempty_cells += 1
-                    if (ctype == 'e' or val_text in EXCEL_ERRORS) and len(error_cells) < 25:
+                    inline = c.find(f'{{{MAIN_NS}}}is')
+                    if inline is not None:
+                        nonempty_cells += 1
+                        val_text = ''.join(t.text or '' for t in inline.findall(f'.//{{{MAIN_NS}}}t'))
+                    if ctype == 'e':
+                        error_count += 1
+                    if ctype == 'e' and len(error_cells) < 25:
                         error_cells.append({'cell': ref, 'error': val_text or 'error'})
 
             sheets_out.append({
@@ -171,6 +219,7 @@ def _inspect_with_stdlib(path: Path, archive_meta: dict) -> dict:
                 'formula_count': formula_count,
                 'volatile_formula_count': volatile_count,
                 'external_formula_refs': ext_formula_refs,
+                'error_cell_count': error_count,
                 'error_cells': error_cells,
             })
 
@@ -195,25 +244,28 @@ def _inspect_with_openpyxl(path: Path) -> dict:
             volatile_count = 0
             ext_formula_refs = 0
             error_cells = []
+            error_cell_count = 0
             nonempty_cells = 0
             if not truncated:
-                for r_idx, row in enumerate(ws.iter_rows(values_only=True), 1):
-                    for c_idx, val in enumerate(row, 1):
+                for r_idx, row in enumerate(ws.iter_rows(values_only=False), 1):
+                    for c_idx, cell in enumerate(row, 1):
                         if cells_scanned >= MAX_SCAN_CELLS:
                             truncated = True
                             break
                         cells_scanned += 1
+                        val = cell.value
                         if val is None:
                             continue
                         nonempty_cells += 1
-                        if isinstance(val, str):
-                            if val.startswith('='):
-                                formula_count += 1
-                                if VOLATILE_RE.search(val):
-                                    volatile_count += 1
-                                if EXT_REF_RE.search(val):
-                                    ext_formula_refs += 1
-                            elif val in EXCEL_ERRORS and len(error_cells) < 25:
+                        if cell.data_type == 'f':
+                            formula_count += 1
+                            if isinstance(val, str) and VOLATILE_RE.search(val):
+                                volatile_count += 1
+                            if isinstance(val, str) and EXT_REF_RE.search(val):
+                                ext_formula_refs += 1
+                        elif cell.data_type == 'e':
+                            error_cell_count += 1
+                            if len(error_cells) < 25:
                                 col_letter = openpyxl.utils.get_column_letter(c_idx)
                                 error_cells.append({'cell': f'{col_letter}{r_idx}', 'error': val})
                     if truncated:
@@ -225,6 +277,7 @@ def _inspect_with_openpyxl(path: Path) -> dict:
                 'formula_count': formula_count,
                 'volatile_formula_count': volatile_count,
                 'external_formula_refs': ext_formula_refs,
+                'error_cell_count': error_cell_count,
                 'error_cells': error_cells,
             })
         return {
@@ -260,6 +313,7 @@ def inspect_workbook(path, engine='auto') -> dict:
 
     scan = _inspect_with_openpyxl(resolved) if use_openpyxl else _inspect_with_stdlib(resolved, archive_meta)
     total_errors = sum(len(s['error_cells']) for s in scan['sheets'])
+    total_error_cells = sum(s['error_cell_count'] for s in scan['sheets'])
     total_volatile = sum(s['volatile_formula_count'] for s in scan['sheets'])
     hidden_sheets = [s['name'] for s in scan['sheets'] if s['state'] != 'visible']
 
@@ -275,6 +329,8 @@ def inspect_workbook(path, engine='auto') -> dict:
         'tables': archive_meta['tables'],
         'defined_names': archive_meta['defined_names'],
         'total_error_cells_sampled': total_errors,
+        'total_error_cells': total_error_cells,
+        'error_count_complete': not scan['truncated'],
         'total_volatile_formulas': total_volatile,
         'sheets': scan['sheets'],
     }
@@ -287,7 +343,7 @@ def main():
     a = p.parse_args()
     try:
         print(json.dumps(inspect_workbook(a.workbook, engine=a.engine), indent=2))
-    except (OSError, ValueError, ImportError, zipfile.BadZipFile, ET.ParseError) as e:
+    except (OSError, ValueError, ImportError, RuntimeError, zipfile.BadZipFile, ET.ParseError) as e:
         p.exit(1, f'Error: {e}\n')
 
 
