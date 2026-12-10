@@ -7,10 +7,9 @@ import random
 import re
 import sqlite3
 import tempfile
-from array import array
 from collections import Counter
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 
 MAX_LIMIT = 1_000_000
@@ -58,15 +57,45 @@ def _detect_delimiter(path: Path, encoding: str) -> str:
         return ','
 
 
-def _percentile(sorted_vals, pct: float) -> float:
+def _decimal_add(a: Decimal, b: Decimal) -> Decimal:
+    min_exp = min(a.as_tuple().exponent, b.as_tuple().exponent)
+    max_adjusted = max(a.adjusted(), b.adjusted())
+    with localcontext() as ctx:
+        ctx.prec = max(28, max_adjusted - min_exp + 3)
+        return a + b
+
+
+def _decimal_sub(a: Decimal, b: Decimal) -> Decimal:
+    return _decimal_add(a, -b)
+
+
+def _decimal_mul(a: Decimal, b: Decimal) -> Decimal:
+    with localcontext() as ctx:
+        ctx.prec = max(28, len(a.as_tuple().digits) + len(b.as_tuple().digits) + 2)
+        return a * b
+
+
+def _decimal_div(a: Decimal, b: Decimal) -> Decimal:
+    with localcontext() as ctx:
+        ctx.prec = 50
+        return a / b
+
+
+def _decimal_quantize(value: Decimal, quantum: Decimal) -> Decimal:
+    with localcontext() as ctx:
+        ctx.prec = max(28, value.adjusted() - quantum.as_tuple().exponent + 3)
+        return value.quantize(quantum)
+
+
+def _percentile(sorted_vals, pct: Decimal) -> Decimal:
     n = len(sorted_vals)
     if n == 1:
         return sorted_vals[0]
-    pos = (n - 1) * pct
+    pos = _decimal_mul(Decimal(n - 1), pct)
     lo = int(pos)
     hi = min(lo + 1, n - 1)
-    frac = pos - lo
-    return sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * frac
+    frac = _decimal_sub(pos, Decimal(lo))
+    return _decimal_add(sorted_vals[lo], _decimal_mul(_decimal_sub(sorted_vals[hi], sorted_vals[lo]), frac))
 
 
 def _classify_value(val: str):
@@ -233,8 +262,12 @@ def profile(path, limit=10000, encoding='utf-8-sig', delimiter=',', deep=False, 
         with path.open(encoding=resolved_encoding, newline='') as f:
             reader = csv.reader(f, delimiter=resolved_delimiter, strict=True)
             headers = next(reader, None)
-            if not headers or any(not h.strip() for h in headers) or len(set(headers)) != len(headers):
+            if not headers or any(not h.strip() for h in headers):
                 raise ValueError('Missing, empty or duplicate headers')
+            normalized = [h.strip() for h in headers]
+            if len(set(normalized)) != len(normalized):
+                raise ValueError('Missing, empty or duplicate headers')
+            headers = normalized
             n_cols = len(headers)
             missing = Counter()
             tracker = _DistinctTracker(n_cols)
@@ -248,7 +281,7 @@ def profile(path, limit=10000, encoding='utf-8-sig', delimiter=',', deep=False, 
                 sentinels = [0] * n_cols
                 leading_zeros = [0] * n_cols
                 type_counts = [Counter() for _ in range(n_cols)]
-                num_samples = [array('d') for _ in range(n_cols)]
+                num_samples = [[] for _ in range(n_cols)]
                 num_stats = [None] * n_cols
                 date_bounds = [None] * n_cols
                 class_caches: list[dict[str, tuple]] = [{} for _ in range(n_cols)]
@@ -304,7 +337,7 @@ def profile(path, limit=10000, encoding='utf-8-sig', delimiter=',', deep=False, 
                             n_seen = 1
                         else:
                             st[0] += 1
-                            st[1] += num_val
+                            st[1] = _decimal_add(st[1], num_val)
                             if num_val < st[2]:
                                 st[2] = num_val
                             if num_val > st[3]:
@@ -316,11 +349,11 @@ def profile(path, limit=10000, encoding='utf-8-sig', delimiter=',', deep=False, 
                             n_seen = st[0]
                         samp = num_samples[i]
                         if len(samp) < MAX_NUMERIC_SAMPLE:
-                            samp.append(float(num_val))
+                            samp.append(num_val)
                         else:
                             j = rng.randrange(n_seen)
                             if j < MAX_NUMERIC_SAMPLE:
-                                samp[j] = float(num_val)
+                                samp[j] = num_val
                     elif iso_val is not None:
                         db = date_bounds[i]
                         if db is None:
@@ -353,22 +386,22 @@ def profile(path, limit=10000, encoding='utf-8-sig', delimiter=',', deep=False, 
                     if inferred in ('integer', 'decimal') and num_stats[i] is not None:
                         n_num, sum_d, min_d, max_d, zeros, negatives = num_stats[i]
                         s_vals = sorted(num_samples[i])
-                        q1 = _percentile(s_vals, 0.25)
-                        med = _percentile(s_vals, 0.50)
-                        q3 = _percentile(s_vals, 0.75)
-                        iqr = q3 - q1
-                        lo_fence = q1 - 1.5 * iqr
-                        hi_fence = q3 + 1.5 * iqr
+                        q1 = _percentile(s_vals, Decimal('0.25'))
+                        med = _percentile(s_vals, Decimal('0.50'))
+                        q3 = _percentile(s_vals, Decimal('0.75'))
+                        iqr = _decimal_sub(q3, q1)
+                        lo_fence = _decimal_sub(q1, _decimal_mul(Decimal('1.5'), iqr))
+                        hi_fence = _decimal_add(q3, _decimal_mul(Decimal('1.5'), iqr))
                         outliers = sum(1 for v in s_vals if v < lo_fence or v > hi_fence)
                         col['numeric'] = {
                             'count': n_num,
                             'min': str(min_d),
                             'max': str(max_d),
-                            'mean': str((sum_d / n_num).quantize(Decimal('0.0001'))),
-                            'median': round(med, 4),
-                            'q1': round(q1, 4),
-                            'q3': round(q3, 4),
-                            'iqr': round(iqr, 4),
+                            'mean': str(_decimal_quantize(_decimal_div(sum_d, Decimal(n_num)), Decimal('0.0001'))),
+                            'median': str(med),
+                            'q1': str(q1),
+                            'q3': str(q3),
+                            'iqr': str(iqr),
                             'zeros': zeros,
                             'negatives': negatives,
                             'tukey_outlier_count': outliers,

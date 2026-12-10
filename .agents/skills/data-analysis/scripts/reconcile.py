@@ -5,17 +5,23 @@ import hashlib
 import importlib.util
 import json
 import sqlite3
+import stat
 import tempfile
 import time
+import zipfile
 from collections import Counter, defaultdict
-from decimal import Decimal, InvalidOperation
-from pathlib import Path
+from decimal import Decimal, InvalidOperation, localcontext
+from pathlib import Path, PurePosixPath
 
 DEFAULT_MAX_ROWS = 1_000_000
 HARD_MAX_ROWS = 5_000_000
 MAX_FIELD_SIZE = 1_048_576
 MAX_SQL_BYTES = 1_048_576
 MAX_MISMATCH_DETAILS = 50
+MAX_ZIP_ENTRIES = 2_000
+MAX_MEMBER_BYTES = 15 * 1024 * 1024
+MAX_TOTAL_UNCOMPRESSED = 50 * 1024 * 1024
+MAX_ZIP_RATIO = 200
 IN_MEM_KEY_CAP = 50_000
 SPILL_BATCH_SIZE = 50_000
 BLOCKED_SQL_FUNCTIONS = frozenset({
@@ -37,6 +43,41 @@ ALLOWED_SQL_ACTIONS = frozenset({
     sqlite3.SQLITE_FUNCTION,
     sqlite3.SQLITE_RECURSIVE,
 })
+
+
+def _decimal_add(a: Decimal, b: Decimal) -> Decimal:
+    min_exp = min(a.as_tuple().exponent, b.as_tuple().exponent)
+    max_adjusted = max(a.adjusted(), b.adjusted())
+    with localcontext() as ctx:
+        ctx.prec = max(28, max_adjusted - min_exp + 3)
+        return a + b
+
+
+def _decimal_sub(a: Decimal, b: Decimal) -> Decimal:
+    return _decimal_add(a, -b)
+
+
+def _json_no_duplicates(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f'Duplicate JSON key "{key}"')
+        obj[key] = value
+    return obj
+
+
+def _reject_json_constant(value: str):
+    raise ValueError(f'Invalid JSON numeric constant "{value}"')
+
+
+def _load_json(path: Path):
+    return json.loads(
+        path.read_text(encoding='utf-8-sig'),
+        parse_float=Decimal,
+        parse_int=Decimal,
+        parse_constant=_reject_json_constant,
+        object_pairs_hook=_json_no_duplicates,
+    )
 
 
 def _infer_kind(path: Path, explicit: str | None) -> str:
@@ -89,13 +130,17 @@ def _iter_csv(path: Path, encoding='utf-8-sig', delimiter=',', max_rows=DEFAULT_
     try:
         with path.open(encoding=encoding, newline='') as f:
             reader = csv.DictReader(f, delimiter=delim, strict=True)
-            if not reader.fieldnames or len(set(reader.fieldnames)) != len(reader.fieldnames):
+            if not reader.fieldnames or any(not h.strip() for h in reader.fieldnames):
                 raise ValueError(f'Missing or duplicate headers in {path.name}')
-            cols = list(reader.fieldnames)
+            normalized = [h.strip() for h in reader.fieldnames]
+            if len(set(normalized)) != len(normalized):
+                raise ValueError(f'Missing or duplicate headers in {path.name}')
+            reader.fieldnames = normalized
+            cols = normalized
 
             def _gen():
                 for n, row in enumerate(reader, 1):
-                    if None in row:
+                    if None in row or any(v is None for v in row.values()):
                         raise ValueError(f'Invalid column count near line {reader.line_num} in {path.name}')
                     if n > max_rows:
                         raise ValueError(f'Source "{path.name}" exceeds max_rows ({max_rows:,})')
@@ -107,23 +152,36 @@ def _iter_csv(path: Path, encoding='utf-8-sig', delimiter=',', max_rows=DEFAULT_
 
 
 def _iter_json(path: Path, max_rows=DEFAULT_MAX_ROWS):
-    data = json.loads(path.read_text(encoding='utf-8'))
+    data = _load_json(path)
     if isinstance(data, dict) and 'columns' in data and 'rows' in data:
-        cols = [str(c) for c in data['columns']]
+        raw_cols = data['columns']
         raw_rows = data['rows']
+        if not isinstance(raw_cols, list) or not isinstance(raw_rows, list):
+            raise ValueError(f'JSON columns/rows in "{path.name}" must be lists')
+        if not raw_cols or any(not isinstance(c, str) or not c.strip() for c in raw_cols):
+            raise ValueError(f'Missing or invalid column names in "{path.name}"')
+        cols = [c.strip() for c in raw_cols]
+        if len(set(cols)) != len(cols):
+            raise ValueError(f'Duplicate column names in "{path.name}"')
         if len(raw_rows) > max_rows:
             raise ValueError(f'Source "{path.name}" exceeds max_rows ({max_rows:,})')
+        if any(not isinstance(r, list) or len(r) != len(cols) for r in raw_rows):
+            raise ValueError(f'JSON row width mismatch in "{path.name}"')
         yield cols, (dict(zip(cols, r, strict=True)) for r in raw_rows)
         return
     if isinstance(data, list):
         if len(data) > max_rows:
             raise ValueError(f'Source "{path.name}" exceeds max_rows ({max_rows:,})')
         if not data:
-            yield [], iter(())
-            return
+            raise ValueError(f'JSON list in "{path.name}" is empty')
         if not all(isinstance(r, dict) for r in data):
             raise ValueError(f'JSON list in "{path.name}" must contain objects')
-        yield list(data[0].keys()), iter(data)
+        cols = list(data[0].keys())
+        if not cols or any(not c.strip() for c in cols):
+            raise ValueError(f'Missing or invalid column names in "{path.name}"')
+        if any(set(r.keys()) != set(cols) for r in data):
+            raise ValueError(f'Inconsistent JSON object schemas in "{path.name}"')
+        yield cols, iter(data)
         return
     raise ValueError(f'Unsupported JSON structure in "{path.name}"')
 
@@ -131,10 +189,16 @@ def _iter_json(path: Path, max_rows=DEFAULT_MAX_ROWS):
 def _iter_sqlite(path: Path, sql: str, max_rows=DEFAULT_MAX_ROWS, seconds=30.0):
     if not sql or not sql.strip():
         raise ValueError(f'SQL query is required for SQLite source "{path.name}"')
+    if not isinstance(sql, str) or len(sql.encode('utf-8')) > MAX_SQL_BYTES:
+        raise ValueError(f'SQL exceeds {MAX_SQL_BYTES} byte limit')
     db = sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=seconds)
     try:
         db.execute('PRAGMA query_only=ON')
         db.execute('PRAGMA trusted_schema=OFF')
+        db.execute('PRAGMA temp_store=FILE')
+        db.execute('PRAGMA cache_size=-16384')
+        db.execute('PRAGMA mmap_size=0')
+        db.execute('PRAGMA hard_heap_limit=268435456')
         deadline = time.monotonic() + seconds
         db.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
 
@@ -153,6 +217,8 @@ def _iter_sqlite(path: Path, sql: str, max_rows=DEFAULT_MAX_ROWS, seconds=30.0):
         if not cur.description:
             raise ValueError('SQLite query must return tabular rows')
         cols = [d[0] for d in cur.description]
+        if any(not c for c in cols) or len({c.casefold() for c in cols}) != len(cols):
+            raise ValueError('SQLite query returned missing or duplicate column names')
 
         def _gen():
             n = 0
@@ -176,15 +242,18 @@ def _iter_xlsx(path: Path, sheet: str | None = None, max_rows=DEFAULT_MAX_ROWS):
         raise ImportError('openpyxl is required to read .xlsx files')
     import openpyxl
 
+    _validate_xlsx_archive(path)
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
     try:
+        if sheet and sheet not in wb.sheetnames:
+            raise ValueError(f'Worksheet "{sheet}" not found in "{path.name}"')
         ws = wb[sheet] if sheet else wb.active
         it = ws.iter_rows(values_only=True)
         header_row = next(it, None)
         if not header_row:
             raise ValueError(f'Empty worksheet in "{path.name}"')
         cols = [str(c).strip() if c is not None else '' for c in header_row]
-        if any(not c for c in cols) or len(set(cols)) != len(cols):
+        if any(not c for c in cols) or len({c.casefold() for c in cols}) != len(cols):
             raise ValueError(f'Missing or duplicate headers in "{path.name}"')
 
         def _gen():
@@ -195,12 +264,54 @@ def _iter_xlsx(path: Path, sheet: str | None = None, max_rows=DEFAULT_MAX_ROWS):
                 n += 1
                 if n > max_rows:
                     raise ValueError(f'Worksheet in "{path.name}" exceeds max_rows ({max_rows:,})')
+                if len(values) > len(cols) and any(v is not None for v in values[len(cols) :]):
+                    raise ValueError(f'Worksheet in "{path.name}" has extra populated columns')
                 padded = list(values) + [None] * max(0, len(cols) - len(values))
                 yield dict(zip(cols, padded[: len(cols)], strict=True))
 
         yield cols, _gen()
     finally:
         wb.close()
+
+
+def _validate_xlsx_archive(path: Path) -> None:
+    """Apply bounded ZIP/XML safety checks before openpyxl parses an XLSX."""
+    with zipfile.ZipFile(path, 'r') as zf:
+        infos = zf.infolist()
+        if len(infos) > MAX_ZIP_ENTRIES:
+            raise ValueError(f'Archive entry count exceeds {MAX_ZIP_ENTRIES}')
+        names = set()
+        total = 0
+        for info in infos:
+            name = info.filename
+            if not name or name in names:
+                raise ValueError(f'Duplicate archive member: {name}')
+            names.add(name)
+            normalized = name.replace('\\', '/')
+            pure = PurePosixPath(normalized)
+            if normalized.startswith('/') or '..' in pure.parts or any(':' in part for part in pure.parts):
+                raise ValueError(f'Unsafe archive member path: {name}')
+            if stat.S_ISLNK(info.external_attr >> 16):
+                raise ValueError(f'Archive symlink is not allowed: {name}')
+            if info.file_size > MAX_MEMBER_BYTES:
+                raise ValueError(f'Archive member "{name}" exceeds {MAX_MEMBER_BYTES} byte limit')
+            if info.compress_size > 0 and info.file_size / info.compress_size > MAX_ZIP_RATIO:
+                raise ValueError(f'Suspicious zip compression ratio on "{name}"')
+            with zf.open(info, 'r') as src:
+                chunks = []
+                member_total = 0
+                while True:
+                    chunk = src.read(65_536)
+                    if not chunk:
+                        break
+                    member_total += len(chunk)
+                    total += len(chunk)
+                    if member_total > MAX_MEMBER_BYTES or total > MAX_TOTAL_UNCOMPRESSED:
+                        raise ValueError('Archive size exceeds bounded read limit')
+                    chunks.append(chunk)
+            head = b''.join(chunks)[:65_536].upper()
+            if name.lower().endswith('.xml') and (b'<!DOCTYPE' in head or b'<!ENTITY' in head):
+                raise ValueError(f'Unsafe XML DTD declaration in "{name}"')
 
 
 class _KeyReconciler:
@@ -343,17 +454,21 @@ def _consume_side(side: str, cols, row_iter, sum_cols, key_cols, null_cols, grou
         for c in sum_cols:
             if _norm_cell(row.get(c)) != '':
                 d = _parse_decimal(row.get(c), c, idx)
-                sums[c] += d
+                sums[c] = _decimal_add(sums[c], d)
                 row_decimals[c] = d
         if key_rec is not None:
-            key_token = '\x1f'.join(_norm_cell(row.get(c)) for c in key_cols)
+            key_token = json.dumps(
+                [_norm_cell(row.get(c)) for c in key_cols],
+                ensure_ascii=True,
+                separators=(',', ':'),
+            )
             digest = hashlib.blake2b(key_token.encode('utf-8'), digest_size=12).digest()
             key_rec.add(side, digest)
         if group_by:
             g_key = tuple(_norm_cell(row.get(c)) for c in group_by)
             group_rows[g_key] += 1
             for c, d in row_decimals.items():
-                group_sums[g_key][c] += d
+                group_sums[g_key][c] = _decimal_add(group_sums[g_key][c], d)
 
     return {'row_count': row_count, 'sums': sums, 'nulls': nulls, 'group_rows': group_rows, 'group_sums': group_sums}
 
@@ -380,7 +495,7 @@ def reconcile(
     """Compare row counts, Decimal sums, key uniqueness/overlap, nulls, and groups via bounded streaming."""
     if not isinstance(max_rows, int) or isinstance(max_rows, bool) or not 1 <= max_rows <= HARD_MAX_ROWS:
         raise ValueError(f'max_rows must be between 1 and {HARD_MAX_ROWS:,}')
-    tol = Decimal(tolerance)
+    tol = Decimal(str(tolerance))
     if not tol.is_finite() or tol < 0:
         raise ValueError('tolerance must be finite and non-negative')
 
@@ -415,7 +530,7 @@ def reconcile(
 
         sums_report = {}
         for c in sum_cols:
-            diff = a['sums'][c] - b['sums'][c]
+            diff = _decimal_sub(a['sums'][c], b['sums'][c])
             matched = abs(diff) <= tol
             sums_report[c] = {
                 'source_a': str(a['sums'][c]),
@@ -451,7 +566,7 @@ def reconcile(
                 for c in sum_cols:
                     da = a['group_sums'][g][c]
                     db_val = b['group_sums'][g][c]
-                    if abs(da - db_val) > tol:
+                    if abs(_decimal_sub(da, db_val)) > tol:
                         sum_diffs[c] = {'source_a': str(da), 'source_b': str(db_val)}
                 if ra != rb or sum_diffs:
                     diffs.append({'group': list(g), 'rows_a': ra, 'rows_b': rb, 'sum_mismatches': sum_diffs})
@@ -536,7 +651,7 @@ def main():
         print(json.dumps(report, indent=2))
         if a.fail_on_mismatch and not report['passed']:
             raise SystemExit(2)
-    except (OSError, ValueError, ImportError, InvalidOperation, sqlite3.Error, csv.Error) as e:
+    except (OSError, ValueError, ImportError, InvalidOperation, sqlite3.Error, csv.Error, zipfile.BadZipFile) as e:
         p.exit(1, f'Error: {e}\n')
 
 
