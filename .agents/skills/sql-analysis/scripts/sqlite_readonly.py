@@ -1,6 +1,7 @@
 """Bounded read-only SQLite query runner for local databases and reviewed SQL."""
 import argparse
 import json
+import math
 import sqlite3
 import time
 from pathlib import Path
@@ -29,6 +30,10 @@ ALLOWED_ACTIONS = frozenset({
 })
 
 
+def _reject_json_constant(value: str):
+    raise ValueError(f'Invalid JSON constant "{value}"')
+
+
 def query(path, sql, params=(), limit=1000, seconds=5, allowed_root=None):
     """Execute a single read-only SQL query with row, time, and authorizer bounds."""
     if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= MAX_LIMIT:
@@ -37,6 +42,8 @@ def query(path, sql, params=(), limit=1000, seconds=5, allowed_root=None):
         raise ValueError(f'Invalid time limit (0..{MAX_SECONDS}]')
     if not isinstance(params, (list, tuple, dict)):
         raise TypeError('Parameters must be a JSON array or object')
+    if not isinstance(sql, str) or len(sql.encode('utf-8')) > MAX_SQL_BYTES:
+        raise ValueError(f'SQL exceeds {MAX_SQL_BYTES} byte limit')
 
     path = Path(path).resolve(strict=True)
     if not path.is_file():
@@ -50,6 +57,10 @@ def query(path, sql, params=(), limit=1000, seconds=5, allowed_root=None):
     try:
         db.execute('PRAGMA query_only=ON')
         db.execute('PRAGMA trusted_schema=OFF')
+        db.execute('PRAGMA temp_store=FILE')
+        db.execute('PRAGMA cache_size=-16384')
+        db.execute('PRAGMA mmap_size=0')
+        db.execute('PRAGMA hard_heap_limit=268435456')
         deadline = time.monotonic() + seconds
         db.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
 
@@ -67,9 +78,16 @@ def query(path, sql, params=(), limit=1000, seconds=5, allowed_root=None):
             raise sqlite3.ProgrammingError(str(e)) from e
         if not cur.description:
             raise ValueError('Expected tabular query')
+        cols = [x[0] for x in cur.description]
+        if any(not c for c in cols) or len({c.casefold() for c in cols}) != len(cols):
+            raise ValueError('SQLite query returned missing or duplicate column names')
         rows = cur.fetchmany(limit + 1)
+        for row in rows:
+            for value in row:
+                if isinstance(value, float) and not math.isfinite(value):
+                    raise ValueError('SQLite result contains a nonfinite numeric value')
         return {
-            'columns': [x[0] for x in cur.description],
+            'columns': cols,
             'rows': rows[:limit],
             'truncated': len(rows) > limit,
         }
@@ -95,9 +113,12 @@ def main():
     a = p.parse_args()
     try:
         sql_text = _read_sql_file(a.sql_file)
-        parsed_params = json.loads(a.params)
+        parsed_params = json.loads(
+            a.params,
+            parse_constant=_reject_json_constant,
+        )
         result = query(a.database, sql_text, parsed_params, a.limit, a.seconds, a.allowed_root)
-        print(json.dumps(result, indent=2, default=str))
+        print(json.dumps(result, indent=2, default=str, allow_nan=False))
     except (OSError, ValueError, sqlite3.Error, TypeError) as e:
         p.exit(1, f'Error: {e}\n')
 

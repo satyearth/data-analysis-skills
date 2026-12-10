@@ -16,6 +16,6 @@ Always verify engine version and label every delivered query with its target dia
 | Unpivot | `CROSS JOIN LATERAL (VALUES ...)` | `UNPIVOT` | `UNION ALL` per col | `UNPIVOT` / `CROSS APPLY` | `UNION ALL` | `UNPIVOT` | `UNPIVOT` |
 
 ## Portability Guardrails
-- **Integer division**: SQLite, PostgreSQL, DuckDB (`/` vs `//`), and SQL Server perform integer division on integer operands; MySQL `/` yields float/decimal. Cast explicitly!
+- **Integer division**: SQLite, PostgreSQL, and SQL Server perform integer division on integer operands; DuckDB `/` returns a decimal/double result and `//` performs integer division; MySQL `/` yields float/decimal. Cast explicitly!
 - **`NULL` sort order**: PostgreSQL/DuckDB/Oracle sort `NULLS LAST` ascending by default unless reversed; SQLite/MySQL/SQL Server sort `NULLS FIRST` ascending—use explicit `NULLS LAST` where supported or `CASE WHEN col IS NULL THEN 1 ELSE 0 END`.
 - **Distinct on**: `DISTINCT ON (...)` is PostgreSQL/DuckDB specific; use `ROW_NUMBER() OVER (...) = 1` or `QUALIFY` elsewhere.

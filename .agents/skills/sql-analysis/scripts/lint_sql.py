@@ -6,7 +6,7 @@ from pathlib import Path
 
 MAX_SQL_BYTES = 1024 * 1024
 MUTATION_RE = re.compile(
-    r'\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|REPLACE|MERGE|ATTACH|DETACH|PRAGMA|GRANT|REVOKE|COPY|CALL)\b',
+    r'\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|REPLACE|MERGE|ATTACH|DETACH|PRAGMA|GRANT|REVOKE|COPY|CALL|LOAD|INSTALL|EXPORT|IMPORT|SET|USE)\b',
     re.IGNORECASE,
 )
 DYNAMIC_EXEC_RE = re.compile(r'\b(EXECUTE\s+IMMEDIATE|EXEC\s*\(|sp_executesql)\b', re.IGNORECASE)
@@ -16,6 +16,7 @@ NOT_IN_SUBQUERY_RE = re.compile(r'\bNOT\s+IN\s*\(\s*SELECT\b', re.IGNORECASE)
 UNION_PLAIN_RE = re.compile(r'\bUNION\b(?!\s+ALL\b)', re.IGNORECASE)
 DIV_UNSAFE_RE = re.compile(r'(?<!\*)\b[A-Za-z_][A-Za-z0-9_\.]*\s*/\s*[A-Za-z_][A-Za-z0-9_\.]*\b')
 NON_SARGABLE_WHERE_RE = re.compile(r'\bWHERE\b[^\n;]*\b(YEAR|MONTH|LOWER|UPPER|CAST|SUBSTR|SUBSTRING)\s*\(', re.IGNORECASE)
+DOLLAR_QUOTE_RE = re.compile(r'\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$')
 
 DIALECT_MARKERS = {
     'PostgreSQL/DuckDB': re.compile(r'\b(ILIKE|DISTINCT\s+ON|DATE_TRUNC|STRING_AGG|GENERATE_SERIES)\b', re.IGNORECASE),
@@ -41,7 +42,25 @@ def _strip_sql_comments_and_strings(sql: str) -> tuple[str, list[str]]:
             i = n if nl == -1 else nl
         elif nxt == '/*':
             end = sql.find('*/', i + 2)
-            i = n if end == -1 else end + 2
+            if end == -1:
+                raise ValueError('Unclosed SQL block comment')
+            i = end + 2
+        elif ch == '#':
+            nl = sql.find('\n', i)
+            i = n if nl == -1 else nl
+        elif ch == '$':
+            match = DOLLAR_QUOTE_RE.match(sql, i)
+            if match:
+                tag = match.group(0)
+                end = sql.find(tag, match.end())
+                if end == -1:
+                    raise ValueError('Unclosed SQL dollar-quoted string')
+                strings.append(sql[i : end + len(tag)])
+                out.append("''")
+                i = end + len(tag)
+            else:
+                out.append(ch)
+                i += 1
         elif ch == "'":
             start = i
             i += 1
@@ -53,8 +72,49 @@ def _strip_sql_comments_and_strings(sql: str) -> tuple[str, list[str]]:
                     break
                 else:
                     i += 1
+            else:
+                raise ValueError('Unclosed SQL string literal')
             strings.append(sql[start:i])
             out.append("''")
+        elif ch == '"':
+            i += 1
+            while i < n:
+                if sql[i] == '"' and i + 1 < n and sql[i + 1] == '"':
+                    i += 2
+                elif sql[i] == '"':
+                    i += 1
+                    break
+                else:
+                    i += 1
+            else:
+                raise ValueError('Unclosed double-quoted SQL identifier')
+            out.append('""')
+        elif ch == '[':
+            i += 1
+            while i < n:
+                if sql[i] == ']' and i + 1 < n and sql[i + 1] == ']':
+                    i += 2
+                elif sql[i] == ']':
+                    i += 1
+                    break
+                else:
+                    i += 1
+            else:
+                raise ValueError('Unclosed bracketed SQL identifier')
+            out.append('[]')
+        elif ch == '`':
+            i += 1
+            while i < n:
+                if sql[i] == '`' and i + 1 < n and sql[i + 1] == '`':
+                    i += 2
+                elif sql[i] == '`':
+                    i += 1
+                    break
+                else:
+                    i += 1
+            else:
+                raise ValueError('Unclosed backtick SQL identifier')
+            out.append('``')
         else:
             out.append(ch)
             i += 1
@@ -63,6 +123,8 @@ def _strip_sql_comments_and_strings(sql: str) -> tuple[str, list[str]]:
 
 def lint_sql(sql: str, *, allow_writes: bool = False) -> dict:
     """Lint SQL statically for mutation/injection risks, correctness traps, and dialect markers."""
+    if not isinstance(sql, str):
+        raise TypeError('SQL input must be a string')
     if not sql or not sql.strip():
         raise ValueError('SQL input is empty')
     if len(sql.encode('utf-8')) > MAX_SQL_BYTES:
@@ -115,7 +177,7 @@ def lint_sql(sql: str, *, allow_writes: bool = False) -> dict:
         'passed': not errors,
         'errors': errors,
         'warnings': warnings,
-        'detected_dialects': detected_dialects or ['ANSI-portable'],
+        'detected_dialects': detected_dialects or ['No known dialect marker'],
         'note': 'Static SQL lint only; does not prove database schema compatibility or runtime execution.',
     }
 

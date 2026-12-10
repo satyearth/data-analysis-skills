@@ -12,6 +12,19 @@ SECRET_M_RE = re.compile(r'(?i)\b(password|passwd|api_key|apikey|client_secret|a
 FILTER_TABLE_RE = re.compile(r'\bCALCULATE\s*\(.*\bFILTER\s*\(\s*\'?[A-Za-z_][A-Za-z0-9_ ]*\'?\s*,', re.IGNORECASE | re.DOTALL)
 
 
+def _json_no_duplicates(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f'Duplicate JSON key "{key}"')
+        obj[key] = value
+    return obj
+
+
+def _reject_json_constant(value: str):
+    raise ValueError(f'Invalid JSON numeric constant "{value}"')
+
+
 def _strip_dax_comments_and_strings(text: str) -> str:
     """Remove // line comments, /* block comments */, and quoted literals to avoid false positives."""
     out = []
@@ -25,7 +38,9 @@ def _strip_dax_comments_and_strings(text: str) -> str:
             i = n if nl == -1 else nl
         elif nxt == '/*':
             end = text.find('*/', i + 2)
-            i = n if end == -1 else end + 2
+            if end == -1:
+                raise ValueError('Unclosed DAX block comment')
+            i = end + 2
         elif ch == '"':
             i += 1
             while i < n:
@@ -36,12 +51,21 @@ def _strip_dax_comments_and_strings(text: str) -> str:
                     break
                 else:
                     i += 1
+            else:
+                raise ValueError('Unclosed DAX string literal')
             out.append('""')
         elif ch == "'":
             i += 1
-            while i < n and text[i] != "'":
-                i += 1
-            i += 1
+            while i < n:
+                if text[i] == "'" and i + 1 < n and text[i + 1] == "'":
+                    i += 2
+                elif text[i] == "'":
+                    i += 1
+                    break
+                else:
+                    i += 1
+            else:
+                raise ValueError('Unclosed DAX table identifier')
             out.append("''")
         else:
             out.append(ch)
@@ -108,7 +132,7 @@ def _validate_theme_json(data: dict, source_name: str) -> tuple[list[str], list[
             for c in colors:
                 if not isinstance(c, str) or not HEX_COLOR_RE.match(c):
                     errors.append(f'{source_name}: Invalid hex color "{c}" in dataColors')
-    for key in ('background', 'foreground', 'tableAccent'):
+    for key in ('background', 'foreground', 'tableAccent', 'good', 'neutral', 'bad'):
         val = data.get(key)
         if val is not None and (not isinstance(val, str) or not HEX_COLOR_RE.match(val)):
             errors.append(f'{source_name}: Invalid hex color "{val}" for "{key}"')
@@ -127,6 +151,15 @@ def _lint_tmdl(text: str, source_name: str, summary: dict) -> tuple[list[str], l
     def _flush_rel():
         if not rel_block:
             return
+        if not rel_block.get('fromColumn') or not rel_block.get('toColumn'):
+            errors.append(f"{source_name}: Relationship '{rel_block.get('name', '?')}' is missing fromColumn or toColumn")
+        for key in ('fromCardinality', 'toCardinality'):
+            if rel_block.get(key) is not None and rel_block.get(key) not in ('one', 'many'):
+                errors.append(f"{source_name}: Relationship '{rel_block.get('name', '?')}' has invalid {key}")
+        if rel_block.get('isActive', 'true') not in ('true', 'false'):
+            errors.append(f"{source_name}: Relationship '{rel_block.get('name', '?')}' has invalid isActive")
+        if rel_block.get('crossFilteringBehavior') not in (None, 'oneDirection', 'bothDirections'):
+            errors.append(f"{source_name}: Relationship '{rel_block.get('name', '?')}' has invalid crossFilteringBehavior")
         if rel_block.get('crossFilteringBehavior') == 'bothDirections':
             warnings.append(f"{source_name}: Bidirectional relationship '{rel_block.get('name', '?')}' may cause filter ambiguity")
         if rel_block.get('fromCardinality') == 'many' and rel_block.get('toCardinality') == 'many':
@@ -151,6 +184,8 @@ def _lint_tmdl(text: str, source_name: str, summary: dict) -> tuple[list[str], l
             indent_styles.add('space')
 
         if stripped.startswith('table '):
+            _flush_rel()
+            rel_block = {}
             summary['tables'] += 1
             t_name = stripped[6:].strip().strip("'")
             if t_name.lower() in ('date', 'dimdate', 'dim_date', 'calendar'):
@@ -164,18 +199,23 @@ def _lint_tmdl(text: str, source_name: str, summary: dict) -> tuple[list[str], l
         elif rel_block and ':' in stripped and lead:
             k, v = [x.strip() for x in stripped.split(':', 1)]
             if k in ('fromColumn', 'toColumn'):
+                rel_block[k] = v
                 tbl = v.split('.', 1)[0].strip("'")
                 rel_block['fromTable' if k == 'fromColumn' else 'toTable'] = tbl
             elif k in ('crossFilteringBehavior', 'fromCardinality', 'toCardinality', 'isActive'):
                 rel_block[k] = v
         elif stripped.startswith('measure '):
+            _flush_rel()
+            rel_block = {}
             summary['measures'] += 1
             in_measure = True
             measure_indent = len(lead)
             if '=' in stripped:
                 dax_chunks.append(stripped.split('=', 1)[1])
         elif in_measure:
-            if len(lead) > measure_indent:
+            if stripped.startswith(('formatString:', 'displayFolder:', 'description:', 'isHidden:', 'lineageTag:', 'summarizeBy:', 'dataCategory:')):
+                in_measure = False
+            elif len(lead) > measure_indent:
                 dax_chunks.append(stripped)
             else:
                 in_measure = False
@@ -212,6 +252,10 @@ def validate_pbip(target_path) -> dict:
     else:
         raise ValueError('Target must be a file or directory')
 
+    for f in files:
+        if f.suffix.lower() not in ('.pbip', '.pbir', '.json', '.tmdl', '.dax', '.pq'):
+            raise ValueError(f'Unsupported file extension: {f.name}')
+
     if not files:
         raise ValueError('No PBIP/PBIR/TMDL/theme/DAX/PQ files found at target')
     if len(files) > MAX_FILES:
@@ -233,7 +277,11 @@ def validate_pbip(target_path) -> dict:
 
         if ext in ('.pbip', '.pbir', '.json'):
             try:
-                data = json.loads(text)
+                data = json.loads(
+                    text,
+                    object_pairs_hook=_json_no_duplicates,
+                    parse_constant=_reject_json_constant,
+                )
             except json.JSONDecodeError as e:
                 errors.append(f'{rel_name}: Invalid JSON ({e.msg} at line {e.lineno})')
                 continue
@@ -241,10 +289,14 @@ def validate_pbip(target_path) -> dict:
                 t_err, t_warn = _validate_theme_json(data, rel_name)
                 errors.extend(t_err)
                 warnings.extend(t_warn)
-            elif ext == '.pbip' and (not isinstance(data, dict) or 'artifacts' not in data):
-                warnings.append(f'{rel_name}: Expected "artifacts" key in .pbip descriptor')
-            elif ext == '.pbir' and (not isinstance(data, dict) or 'datasetReference' not in data):
-                warnings.append(f'{rel_name}: Expected "datasetReference" key in .pbir descriptor')
+            elif ext == '.pbip' and (not isinstance(data, dict) or not isinstance(data.get('artifacts'), list)):
+                errors.append(f'{rel_name}: .pbip descriptor requires an "artifacts" list')
+            elif ext == '.pbip':
+                for artifact_idx, artifact in enumerate(data['artifacts'], 1):
+                    if not isinstance(artifact, dict):
+                        errors.append(f'{rel_name}: artifacts[{artifact_idx}] must be an object')
+            elif ext == '.pbir' and (not isinstance(data, dict) or not isinstance(data.get('datasetReference'), dict)):
+                errors.append(f'{rel_name}: .pbir descriptor requires a "datasetReference" object')
         elif ext == '.tmdl':
             t_err, t_warn = _lint_tmdl(text, rel_name, summary)
             errors.extend(t_err)

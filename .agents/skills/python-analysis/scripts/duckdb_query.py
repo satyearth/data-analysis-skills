@@ -2,16 +2,20 @@
 import argparse
 import json
 import re
+import threading
+from decimal import Decimal
 from pathlib import Path
 
 MAX_LIMIT = 10_000
 MAX_SQL_BYTES = 1_048_576
+MAX_SECONDS = 60.0
 MUTATION_RE = re.compile(
     r'\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|REPLACE|MERGE|ATTACH|DETACH|COPY|INSTALL|LOAD|EXPORT|IMPORT|CALL|PRAGMA|SET)\b',
     re.IGNORECASE,
 )
 REMOTE_URI_RE = re.compile(r'(?:https?|s3|gs|az|hf|ftp)://', re.IGNORECASE)
 LEADING_KW_RE = re.compile(r'^(SELECT|WITH|FROM|VALUES|SUMMARIZE|DESCRIBE)\b', re.IGNORECASE)
+DOLLAR_QUOTE_RE = re.compile(r'\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$')
 
 
 def _strip_comments_and_strings(sql: str) -> tuple[str, list[str]]:
@@ -27,7 +31,25 @@ def _strip_comments_and_strings(sql: str) -> tuple[str, list[str]]:
             i = n if nl == -1 else nl
         elif nxt == '/*':
             end = sql.find('*/', i + 2)
-            i = n if end == -1 else end + 2
+            if end == -1:
+                raise ValueError('Unclosed SQL block comment')
+            i = end + 2
+        elif ch == '#':
+            nl = sql.find('\n', i)
+            i = n if nl == -1 else nl
+        elif ch == '$':
+            match = DOLLAR_QUOTE_RE.match(sql, i)
+            if match:
+                tag = match.group(0)
+                end = sql.find(tag, match.end())
+                if end == -1:
+                    raise ValueError('Unclosed SQL dollar-quoted string')
+                strings.append(sql[i : end + len(tag)])
+                out.append("''")
+                i = end + len(tag)
+            else:
+                out.append(ch)
+                i += 1
         elif ch == "'":
             start = i
             i += 1
@@ -39,8 +61,49 @@ def _strip_comments_and_strings(sql: str) -> tuple[str, list[str]]:
                     break
                 else:
                     i += 1
+            else:
+                raise ValueError('Unclosed SQL string literal')
             strings.append(sql[start:i])
             out.append("''")
+        elif ch == '"':
+            i += 1
+            while i < n:
+                if sql[i] == '"' and i + 1 < n and sql[i + 1] == '"':
+                    i += 2
+                elif sql[i] == '"':
+                    i += 1
+                    break
+                else:
+                    i += 1
+            else:
+                raise ValueError('Unclosed double-quoted SQL identifier')
+            out.append('""')
+        elif ch == '[':
+            i += 1
+            while i < n:
+                if sql[i] == ']' and i + 1 < n and sql[i + 1] == ']':
+                    i += 2
+                elif sql[i] == ']':
+                    i += 1
+                    break
+                else:
+                    i += 1
+            else:
+                raise ValueError('Unclosed bracketed SQL identifier')
+            out.append('[]')
+        elif ch == '`':
+            i += 1
+            while i < n:
+                if sql[i] == '`' and i + 1 < n and sql[i + 1] == '`':
+                    i += 2
+                elif sql[i] == '`':
+                    i += 1
+                    break
+                else:
+                    i += 1
+            else:
+                raise ValueError('Unclosed backtick SQL identifier')
+            out.append('``')
         else:
             out.append(ch)
             i += 1
@@ -48,6 +111,8 @@ def _strip_comments_and_strings(sql: str) -> tuple[str, list[str]]:
 
 
 def _validate_readonly_sql(sql: str) -> None:
+    if not isinstance(sql, str):
+        raise TypeError('SQL must be a string')
     if len(sql.encode('utf-8')) > MAX_SQL_BYTES:
         raise ValueError(f'SQL exceeds {MAX_SQL_BYTES} byte limit')
     cleaned, literals = _strip_comments_and_strings(sql)
@@ -67,12 +132,41 @@ def _validate_readonly_sql(sql: str) -> None:
             raise ValueError('Parent-directory traversal ("..") is disallowed in SQL file literals')
 
 
-def query(sql: str, *, database: str = ':memory:', limit: int = 1000, params=(), allow_local_files: bool = False) -> dict:
+def _validate_output_value(value) -> None:
+    if isinstance(value, float) and not (-float('inf') < value < float('inf')):
+        raise ValueError('DuckDB result contains a nonfinite numeric value')
+    if isinstance(value, Decimal) and not value.is_finite():
+        raise ValueError('DuckDB result contains a nonfinite Decimal')
+    if isinstance(value, list):
+        for item in value:
+            _validate_output_value(item)
+    elif isinstance(value, dict):
+        for item in value.values():
+            _validate_output_value(item)
+
+
+def _reject_json_constant(value: str):
+    raise ValueError(f'Invalid JSON constant "{value}"')
+
+
+def query(
+    sql: str,
+    *,
+    database: str = ':memory:',
+    limit: int = 1000,
+    params=(),
+    allow_local_files: bool = False,
+    seconds: float = 5,
+) -> dict:
     """Execute a read-only SELECT/WITH query via local DuckDB when installed."""
     if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= MAX_LIMIT:
         raise ValueError(f'limit must be between 1 and {MAX_LIMIT}')
     if not isinstance(params, (list, tuple)):
         raise TypeError('params must be a sequence')
+    if not isinstance(allow_local_files, bool):
+        raise TypeError('allow_local_files must be a boolean')
+    if not isinstance(seconds, (int, float)) or isinstance(seconds, bool) or not 0 < seconds <= MAX_SECONDS:
+        raise ValueError(f'seconds must be between 0 and {MAX_SECONDS}')
     _validate_readonly_sql(sql)
 
     try:
@@ -90,20 +184,30 @@ def query(sql: str, *, database: str = ':memory:', limit: int = 1000, params=(),
     else:
         con = duckdb.connect(':memory:')
 
+    timer = None
     try:
         con.execute("SET allow_community_extensions = false")
         con.execute("SET autoinstall_known_extensions = false")
         con.execute("SET autoload_known_extensions = false")
         con.execute("SET memory_limit = '512MB'")
         con.execute("SET threads = 2")
-        if not allow_local_files:
-            con.execute('SET enable_external_access = false')
+        con.execute(f"SET enable_external_access = {'true' if allow_local_files else 'false'}")
         con.execute('SET lock_configuration = true')
+        timer = threading.Timer(seconds, con.interrupt)
+        timer.daemon = True
+        timer.start()
         cur = con.execute(sql, list(params))
         cols = [d[0] for d in (cur.description or [])]
         rows = cur.fetchmany(limit + 1)
-        return {'columns': cols, 'rows': [list(r) for r in rows[:limit]], 'truncated': len(rows) > limit}
+        output_rows = [list(r) for r in rows[:limit]]
+        for row in output_rows:
+            _validate_output_value(row)
+        return {'columns': cols, 'rows': output_rows, 'truncated': len(rows) > limit}
+    except duckdb.Error as e:
+        raise ValueError(f'DuckDB query failed: {e}') from e
     finally:
+        if timer is not None:
+            timer.cancel()
         con.close()
 
 
@@ -121,18 +225,25 @@ def main():
     p.add_argument('--params', default='[]', help='JSON array of bind parameters')
     p.add_argument('--limit', type=int, default=1000)
     p.add_argument('--allow-local-files', action='store_true', help='Permit read_csv/read_parquet on local paths in reviewed SQL')
+    p.add_argument('--seconds', type=float, default=5)
     a = p.parse_args()
     try:
         sql_text = _read_sql_file(a.sql_file)
-        parsed_params = json.loads(a.params)
+        parsed_params = json.loads(
+            a.params,
+            parse_float=Decimal,
+            parse_int=Decimal,
+            parse_constant=_reject_json_constant,
+        )
         res = query(
             sql_text,
             database=a.database,
             limit=a.limit,
             params=parsed_params,
             allow_local_files=a.allow_local_files,
+            seconds=a.seconds,
         )
-        print(json.dumps(res, indent=2, default=str))
+        print(json.dumps(res, indent=2, default=str, allow_nan=False))
     except (OSError, ValueError, TypeError, ImportError) as e:
         p.exit(1, f'Error: {e}\n')
 

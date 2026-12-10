@@ -11,7 +11,7 @@
 - **Period-over-Period (MoM/QoQ/YoY)**: Build a complete calendar spine and `LEFT JOIN` aggregated metrics by `(period_start)` and `(prior_period_start)`—never use `LAG(..., 1)` on gapped series!
 
 ## Recursive CTEs & Gaps-and-Islands
-- **Date spine (portable SQLite/Postgres/MySQL)**:
+- **SQLite date-spine example** (adapt date functions and interval syntax to the target dialect):
   ```sql
   WITH RECURSIVE dates(dt) AS (
     SELECT DATE('2026-01-01')
