@@ -21,12 +21,16 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install optional helper dependencies
-        run: pip install --quiet -r requirements-optional.txt PyYAML skills-ref
+        run: pip install --quiet -r requirements-optional.txt PyYAML
+      - name: Install Agent Skills validator
+        if: matrix.python-version != '3.10'
+        run: pip install --quiet skills-ref
       - name: Confirm optional helper dependencies
         run: python -c "import duckdb, openpyxl, xlsxwriter"
       - name: Run skill and security tests
         run: python -m unittest discover -s tests -v
       - name: Validate Agent Skills manifests
+        if: matrix.python-version != '3.10'
         run: |
           for d in .agents/skills/*; do
             agentskills validate "$d"
