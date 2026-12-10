@@ -5,6 +5,7 @@ import re
 import sqlite3
 import tempfile
 import unittest
+import zipfile
 from decimal import Decimal
 from pathlib import Path
 
@@ -102,6 +103,74 @@ class ManifestAndLinksTests(unittest.TestCase):
 
 
 class SkillScriptSmokeTests(unittest.TestCase):
+    def test_numerical_and_reconciliation_regressions(self):
+        analyze_mod = _load('analyze_csv_regression', SKILLS_DIR / 'python-analysis' / 'scripts' / 'analyze_csv.py')
+        reconcile_mod = _load('reconcile_regression', SKILLS_DIR / 'data-analysis' / 'scripts' / 'reconcile.py')
+
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            kpi = tmp / 'kpi.csv'
+            kpi.write_text('g,m,d\nA,10,5\nB,,5\nD,,\n', encoding='utf-8')
+            res = analyze_mod.grouped_kpi(kpi, group_by='g', metric='m', denominator='d')
+            self.assertIsNone(res['groups']['B']['ratio'])
+            self.assertIn('D', res['groups'])
+            compare = tmp / 'compare.csv'
+            compare.write_text('g,m\nA,10\nA,20\nB,5\nB,7\n', encoding='utf-8')
+            comparison = analyze_mod.compare_groups(compare, group_col='g', group_a='A', group_b='B', metric='m')
+            self.assertEqual(comparison['mann_whitney_u_min'], 0)
+            self.assertEqual(comparison['group_a']['median_exact'], '15')
+
+            corr = tmp / 'corr.csv'
+            corr.write_text(
+                'x,y\n1e308,1e308\n2e308,2e308\n',
+                encoding='utf-8',
+            )
+            corr_res = analyze_mod.correlate(corr, col_x='x', col_y='y')
+            self.assertEqual(corr_res['pearson_r'], 1.0)
+            self.assertEqual(corr_res['spearman_rho'], 1.0)
+
+            precise = tmp / 'precise.csv'
+            precise.write_text('x,y\n1.000000000000000001,1\n1.000000000000000002,2\n', encoding='utf-8')
+            self.assertEqual(analyze_mod.correlate(precise, col_x='x', col_y='y')['spearman_rho'], 1.0)
+
+            j = tmp / 'money.json'
+            c = tmp / 'money.csv'
+            j.write_text('[{"id":"1","v":0.123456789012345678901}]', encoding='utf-8')
+            c.write_text('id,v\n1,0.123456789012345678901\n', encoding='utf-8')
+            self.assertTrue(reconcile_mod.reconcile(j, c, sum_cols=('v',))['passed'])
+
+            duplicate_json = tmp / 'duplicate.json'
+            duplicate_json.write_text('[{"id":"1","v":1,"v":2}]', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                reconcile_mod.reconcile(duplicate_json, duplicate_json, sum_cols=('v',))
+
+            inconsistent_json = tmp / 'inconsistent.json'
+            inconsistent_json.write_text(
+                '[{"id":"1","v":1},{"id":"2","v":2,"extra":3}]',
+                encoding='utf-8',
+            )
+            with self.assertRaises(ValueError):
+                reconcile_mod.reconcile(inconsistent_json, inconsistent_json, sum_cols=('v',))
+
+            sep = '\x1f'
+            a = tmp / 'a.csv'
+            b = tmp / 'b.csv'
+            a.write_text(f'x,y\na,b{sep}c\n', encoding='utf-8')
+            b.write_text(f'x,y\na{sep}b,c\n', encoding='utf-8')
+            collision = reconcile_mod.reconcile(a, b, key_cols=('x', 'y'))
+            self.assertEqual(collision['keys']['matched_keys'], 0)
+
+            malformed = tmp / 'malformed.csv'
+            malformed.write_text('id,v\n1\n', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                reconcile_mod.reconcile(malformed, malformed, sum_cols=('v',))
+
+            tsv_a = tmp / 'a.tsv'
+            tsv_b = tmp / 'b.tsv'
+            tsv_a.write_text('id\tv\n1\t1\n', encoding='utf-8')
+            tsv_b.write_text('id\tv\n1\t1\n', encoding='utf-8')
+            self.assertTrue(reconcile_mod.reconcile(tsv_a, tsv_b, delimiter='tab', sum_cols=('v',))['passed'])
+
     def test_data_analysis_profile_and_reconcile(self):
         profile_mod = _load('profile_csv', SKILLS_DIR / 'data-analysis' / 'scripts' / 'profile_csv.py')
         reconcile_mod = _load('reconcile', SKILLS_DIR / 'data-analysis' / 'scripts' / 'reconcile.py')
@@ -184,6 +253,8 @@ class SkillScriptSmokeTests(unittest.TestCase):
         self.assertTrue(validate_pbip.validate_pbip(SKILLS_DIR / 'power-bi-analysis' / 'assets' / 'report-theme.json')['passed'])
 
         if importlib.util.find_spec('xlsxwriter') and importlib.util.find_spec('openpyxl'):
+            import openpyxl
+
             csv_to_wb = _load('csv_to_workbook', SKILLS_DIR / 'excel-analysis' / 'scripts' / 'csv_to_workbook.py')
             sales_wb = _load('sales_workbook', SKILLS_DIR / 'excel-analysis' / 'scripts' / 'sales_workbook.py')
             inspect_wb = _load('inspect_workbook', SKILLS_DIR / 'excel-analysis' / 'scripts' / 'inspect_workbook.py')
@@ -193,10 +264,71 @@ class SkillScriptSmokeTests(unittest.TestCase):
                 self.assertEqual(conv['columns']['customer_id'], 'text')
                 insp = inspect_wb.inspect_workbook(out_csv)
                 self.assertEqual(insp['total_error_cells_sampled'], 0)
+                self.assertEqual(insp['total_error_cells'], 0)
+                self.assertTrue(insp['error_count_complete'])
 
                 out_sales = Path(d) / 'sales.xlsx'
                 sales_wb.build(SAMPLE, out_sales)
                 self.assertTrue(out_sales.is_file())
+                wb = openpyxl.load_workbook(out_sales, data_only=False)
+                try:
+                    self.assertEqual(wb['Summary']['B5'].value, '=B3-B4')
+                    self.assertEqual(wb['Summary']['B6'].value, '=IF(B3=0,NA(),B5/B3)')
+                finally:
+                    wb.close()
+
+                large_csv = Path(d) / 'large.csv'
+                large_xlsx = Path(d) / 'large.xlsx'
+                large_csv.write_text('id,v\n123456789012345678,1\n', encoding='utf-8')
+                csv_to_wb.convert_csv_to_xlsx(large_csv, large_xlsx)
+                wb = openpyxl.load_workbook(large_xlsx, data_only=False)
+                try:
+                    self.assertEqual(wb['Data']['A2'].value, '123456789012345678')
+                    self.assertEqual(wb['Data']['A2'].data_type, 's')
+                finally:
+                    wb.close()
+
+                too_long = Path(d) / 'too_long.csv'
+                too_long.write_text('v\n' + ('x' * 32768) + '\n', encoding='utf-8')
+                with self.assertRaises(ValueError):
+                    csv_to_wb.convert_csv_to_xlsx(too_long, Path(d) / 'too_long.xlsx')
+
+                chart_csv = Path(d) / 'chart.csv'
+                chart_xlsx = Path(d) / 'chart.xlsx'
+                chart_csv.write_text('n1,t,n2\n1,x,2\n', encoding='utf-8')
+                csv_to_wb.convert_csv_to_xlsx(chart_csv, chart_xlsx, chart=True)
+                with zipfile.ZipFile(chart_xlsx) as zf:
+                    chart_xml = zf.read('xl/charts/chart1.xml').decode('utf-8')
+                self.assertIn('Summary!$H$4:$H$5', chart_xml)
+                self.assertIn('Summary!$I$4:$I$5', chart_xml)
+
+                mixed = Path(d) / 'mixed.xlsx'
+                wb = openpyxl.Workbook()
+                ws = wb.active
+                ws['A1'] = '=1+1'
+                ws['A1'].data_type = 's'
+                ws['A2'] = '#N/A'
+                ws['A2'].data_type = 'e'
+                ws['A3'] = '#N/A'
+                ws['A3'].data_type = 's'
+                wb.save(mixed)
+                wb.close()
+                for engine in ('stdlib', 'openpyxl'):
+                    inspected = inspect_wb.inspect_workbook(mixed, engine=engine)
+                    sheet = inspected['sheets'][0]
+                    self.assertEqual(sheet['formula_count'], 0)
+                    self.assertEqual(sheet['error_cell_count'], 1)
+                    self.assertEqual(len(sheet['error_cells']), 1)
+                self.assertEqual(inspect_wb.inspect_workbook(mixed, engine='stdlib')['total_error_cells'], 1)
+
+                inline = Path(d) / 'inline.xlsx'
+                wb = openpyxl.Workbook(write_only=True)
+                ws = wb.create_sheet()
+                ws.append(['inline'])
+                wb.save(inline)
+                wb.close()
+                inline_res = inspect_wb.inspect_workbook(inline, engine='stdlib')
+                self.assertEqual(inline_res['sheets'][0]['nonempty_cells'], 1)
 
 
 if __name__ == '__main__':

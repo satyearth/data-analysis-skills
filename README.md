@@ -137,14 +137,14 @@ python .agents/skills/excel-analysis/scripts/inspect_workbook.py retail.xlsx
   ```bash
   pip install -r requirements-optional.txt
   ```
-- **Optional DuckDB (`duckdb`):** Not included in `requirements-optional.txt`. Install `pip install duckdb` only to run `.agents/skills/python-analysis/scripts/duckdb_query.py` (otherwise it raises an informative `ImportError`).
+- **Optional DuckDB (`duckdb`):** Included in [`requirements-optional.txt`](requirements-optional.txt) for the guarded local query helper. Install it only when using `.agents/skills/python-analysis/scripts/duckdb_query.py`.
 - **Other Python data libraries:** [`python-analysis`](.agents/skills/python-analysis/references/libraries.md) includes guidance for `pandas`, `polars`, `numpy`, `scipy`, `statsmodels`, and `scikit-learn` when installed in your own project environment.
 
 ## Standard Compatibility vs. Verified Runtime Behavior
 
 - **Verified in this repository:**
   - All `5` `SKILL.md` manifests are checked with the `agentskills.io` validator in GitHub Actions CI.
-  - All `10` consolidated unit and security tests pass in [`tests/`](tests/), verifying script behavior, link integrity, CSV bounds, SQLite read-only/authorizer checks, formula-prefix quoting, XML DTD/zip-traversal/zip-ratio guards, and `.ipynb`/PBIP/SQL static checks.
+  - Consolidated unit and security tests pass in [`tests/`](tests/), verifying script behavior, link integrity, CSV bounds, SQLite read-only/authorizer checks, formula-prefix quoting, XML DTD/zip-traversal/zip-ratio guards, and `.ipynb`/PBIP/SQL static checks.
 - **Standards-based compatibility (not runtime-tested across every client):**
   - Cross-agent compatibility with Codex, Antigravity, Claude Code, VS Code GitHub Copilot, Cursor, and Gemini CLI is established via `agentskills.io` spec compliance and official vendor documentation rather than automated end-to-end suites inside each client application.
 - **Practical limitations:**

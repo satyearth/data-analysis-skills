@@ -3,6 +3,7 @@ import csv
 import importlib.util
 import json
 import sqlite3
+import stat
 import sys
 import tempfile
 import unittest
@@ -71,6 +72,19 @@ class SecurityTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sqlite_mod.query(db_path, 'SELECT * FROM t', allowed_root=other_dir)
             self.assertEqual(sqlite_mod.query(db_path, 'SELECT * FROM t', allowed_root=d)['rows'], [(1,)])
+            with self.assertRaises(ValueError):
+                sqlite_mod.query(db_path, 'SELECT 1 AS x, 2 AS x')
+            with self.assertRaises(ValueError):
+                sqlite_mod.query(db_path, 'SELECT 1e999 AS inf')
+            with self.assertRaises(ValueError):
+                reconcile_mod.reconcile(
+                    db_path,
+                    db_path,
+                    type_a='sqlite',
+                    type_b='sqlite',
+                    sql_a='SELECT 1 AS x, 2 AS x',
+                    sql_b='SELECT 1 AS x, 2 AS x',
+                )
 
     def test_duckdb_and_sql_lint_safety_guards(self):
         for bad_sql in (
@@ -93,6 +107,25 @@ class SecurityTests(unittest.TestCase):
         self.assertFalse(risky['passed'])
         self.assertIn('DELETE', '\n'.join(risky['errors']))
         self.assertIn('SELECT *', '\n'.join(risky['warnings']))
+
+        quoted = lint_sql_mod.lint_sql('SELECT "delete" FROM t')
+        self.assertTrue(quoted['passed'])
+        semicolon = lint_sql_mod.lint_sql('SELECT "a;b" FROM t')
+        self.assertTrue(semicolon['passed'])
+        dollar_quote = lint_sql_mod.lint_sql("SELECT $$DELETE;SELECT 2$$ AS x")
+        self.assertTrue(dollar_quote['passed'])
+        hash_comment = lint_sql_mod.lint_sql('SELECT 1 # DELETE FROM t')
+        self.assertTrue(hash_comment['passed'])
+        with self.assertRaises(ValueError):
+            lint_sql_mod.lint_sql("SELECT 'unterminated")
+
+        if importlib.util.find_spec('duckdb'):
+            res = duckdb_mod.query('SELECT ?::INTEGER AS x', params=[1])
+            self.assertEqual(res['rows'], [[1]])
+            with self.assertRaises(ValueError):
+                duckdb_mod.query("SELECT 'NaN'::DOUBLE AS nan")
+            with self.assertRaises(ValueError):
+                duckdb_mod.query('SELECT sum(x) FROM range(1000000000) t(x)', seconds=0.1)
 
     def test_csv_bounds_prompt_injection_and_reconcile_validation(self):
         with self.assertRaises(ValueError):
@@ -155,8 +188,28 @@ class SecurityTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     inspect_wb_mod.inspect_workbook(p, engine='stdlib')
 
+            duplicate = tmp / 'duplicate.xlsx'
+            with zipfile.ZipFile(duplicate, 'w') as zf:
+                zf.writestr('xl/workbook.xml', '<workbook/>')
+                zf.writestr('xl/workbook.xml', '<workbook/>')
+            with self.assertRaises(ValueError):
+                inspect_wb_mod.inspect_workbook(duplicate, engine='stdlib')
+
+            symlink = tmp / 'symlink.xlsx'
+            info = zipfile.ZipInfo('xl/evil.xml')
+            info.create_system = 3
+            info.external_attr = (stat.S_IFLNK | 0o777) << 16
+            with zipfile.ZipFile(symlink, 'w') as zf:
+                zf.writestr(info, 'target')
+            with self.assertRaises(ValueError):
+                inspect_wb_mod.inspect_workbook(symlink, engine='stdlib')
+
             with self.assertRaises(ValueError):
                 inspect_wb_mod.inspect_workbook(SAMPLE)
+
+            if importlib.util.find_spec('openpyxl'):
+                with self.assertRaises(ValueError):
+                    reconcile_mod.reconcile(duplicate, duplicate, type_a='xlsx', type_b='xlsx')
 
     def test_notebook_and_pbip_security_checks(self):
         with tempfile.TemporaryDirectory() as d:
@@ -172,10 +225,12 @@ class SecurityTests(unittest.TestCase):
                             {
                                 'cell_type': 'code',
                                 'execution_count': 2,
+                                'id': 'bad-one',
+                                'metadata': {},
                                 'source': ['api_key = "secret_123"\n', 'eval("1+1")\n'],
                                 'outputs': [{'output_type': 'display_data', 'data': {'text/html': '<script>1</script>'}}],
                             },
-                            {'cell_type': 'code', 'execution_count': 1, 'source': ['x = 1\n'], 'outputs': []},
+                            {'cell_type': 'code', 'execution_count': 1, 'id': 'bad-two', 'metadata': {}, 'source': ['x = 1\n'], 'outputs': []},
                         ],
                     }
                 ),
@@ -184,6 +239,50 @@ class SecurityTests(unittest.TestCase):
             nb_out = inspect_nb_mod.inspect_notebook(bad_nb)
             self.assertFalse(nb_out['passed_security_scan'])
             self.assertFalse(nb_out['execution_order_ok'])
+
+            malformed_nb = tmp / 'malformed.ipynb'
+            malformed_nb.write_text(
+                json.dumps(
+                    {
+                        'nbformat': 4,
+                        'nbformat_minor': 5,
+                        'metadata': {},
+                        'cells': [{'cell_type': 'code', 'source': {}, 'outputs': 'bad'}],
+                    }
+                ),
+                encoding='utf-8',
+            )
+            with self.assertRaises(ValueError):
+                inspect_nb_mod.inspect_notebook(malformed_nb)
+
+            secret_nb = tmp / 'secret.ipynb'
+            secret_nb.write_text(
+                json.dumps(
+                    {
+                        'nbformat': 4,
+                        'nbformat_minor': 5,
+                        'metadata': {'api_key': 'secret_123456'},
+                        'cells': [
+                            {
+                                'cell_type': 'code',
+                                'execution_count': 1,
+                                'id': 'secret',
+                                'metadata': {},
+                                'source': 'x = 1',
+                                'outputs': [
+                                    {
+                                        'output_type': 'stream',
+                                        'name': 'stdout',
+                                        'text': ['api_key = "secret_123456"'],
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                ),
+                encoding='utf-8',
+            )
+            self.assertFalse(inspect_nb_mod.inspect_notebook(secret_nb)['passed_security_scan'])
 
             proj = tmp / 'SalesProject'
             sm = proj / 'Sales.SemanticModel' / 'definition' / 'tables'
@@ -200,6 +299,32 @@ class SecurityTests(unittest.TestCase):
 
             with mock.patch.object(Path, 'is_symlink', return_value=True), self.assertRaises(ValueError):
                 validate_pbip_mod.validate_pbip(proj)
+
+            unsupported = tmp / 'unsupported.txt'
+            unsupported.write_text('anything', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                validate_pbip_mod.validate_pbip(unsupported)
+
+            malformed_pbip = tmp / 'malformed.pbip'
+            malformed_pbip.write_text('{"version":"1.0"}', encoding='utf-8')
+            self.assertFalse(validate_pbip_mod.validate_pbip(malformed_pbip)['passed'])
+
+            duplicate_pbip = tmp / 'duplicate.pbip'
+            duplicate_pbip.write_text('{"artifacts":[],"artifacts":[]}', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                validate_pbip_mod.validate_pbip(duplicate_pbip)
+
+            invalid_tmdl = tmp / 'invalid.tmdl'
+            invalid_tmdl.write_text(
+                "relationship bad\n\tfromColumn: FactSales.Region\n\ttoColumn: DimRegion.Region\n\tfromCardinality: invalid\n",
+                encoding='utf-8',
+            )
+            self.assertFalse(validate_pbip_mod.validate_pbip(invalid_tmdl)['passed'])
+
+            malformed_dax = tmp / 'malformed.dax'
+            malformed_dax.write_text('Measure = SUM(FactSales[Revenue]) /*', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                validate_pbip_mod.validate_pbip(malformed_dax)
 
 
 if __name__ == '__main__':

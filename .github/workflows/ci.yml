@@ -11,17 +11,23 @@ permissions:
 
 jobs:
   validate:
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12", "3.14"]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
+      - name: Install optional helper dependencies
+        run: pip install --quiet -r requirements-optional.txt PyYAML skills-ref
+      - name: Confirm optional helper dependencies
+        run: python -c "import duckdb, openpyxl, xlsxwriter"
       - name: Run skill and security tests
         run: python -m unittest discover -s tests -v
       - name: Validate Agent Skills manifests
         run: |
-          pip install --quiet PyYAML skills-ref
           for d in .agents/skills/*; do
             agentskills validate "$d"
           done

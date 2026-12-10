@@ -2,3 +2,5 @@
 XlsxWriter>=3.2,<4
 # Optional static workbook QA tests.
 openpyxl>=3.1,<4
+# Optional guarded local DuckDB query runner.
+duckdb>=1.0,<3
